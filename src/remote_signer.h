@@ -50,7 +50,7 @@ namespace RemoteSigner {
     void resetWebsocketFragmentState();
     
     // NIP-46 protocol handlers
-    void handleSigningRequestEvent(uint8_t* data);
+    void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext);
     void handleConnect(DynamicJsonDocument& doc, const String& requestingPubKey);
     void handleSignEvent(DynamicJsonDocument& doc, const char* requestingPubKey);
     void handlePing(DynamicJsonDocument& doc, const char* requestingPubKey);

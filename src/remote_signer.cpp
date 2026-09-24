@@ -1,4 +1,6 @@
 #include "crypto_cache.h"
+#include "bounded_json.h"
+#include "ui_updates.h"
 #include "remote_signer.h"
 #include "settings.h"
 #include "ui.h"
@@ -81,7 +83,6 @@ namespace RemoteSigner
     static lv_obj_t *status_label = nullptr;
 
     // Memory allocation for JSON documents
-    static const size_t JSON_DOC_SIZE = 100000;
     static DynamicJsonDocument eventDoc(0);
     static DynamicJsonDocument eventParamsDoc(0);
 
@@ -89,9 +90,7 @@ namespace RemoteSigner
     {
         Serial.println("RemoteSigner::init() - Initializing Remote Signer module");
 
-        // Initialize memory for JSON documents
-        eventDoc = DynamicJsonDocument(JSON_DOC_SIZE);
-        eventParamsDoc = DynamicJsonDocument(JSON_DOC_SIZE);
+        // JSON documents allocate on demand and retain bounded capacity for reuse.
 
         // Load configuration
         loadConfigFromPreferences();
@@ -367,7 +366,7 @@ namespace RemoteSigner
             break;
             
         case WStype_FRAGMENT_FIN:
-            Serial.printf("[WSc] Fragment finished, final message: %s\\n", ws_fragmented_message.c_str());
+            Serial.println("[WSc] Fragment finished");
             break;
 
         case WStype_BIN:
@@ -403,43 +402,18 @@ namespace RemoteSigner
 
     void handleWebsocketMessage(void *arg, uint8_t *data, size_t len)
     {
-        String message = String((char *)data);
-
-        if (message.indexOf("EVENT") != -1 && message.indexOf("24133") != -1)
-        {
-            long handleWsStartTime = millis();
-            Serial.println("RemoteSigner::handleWebsocketMessage() - Received signing request");
-            handleSigningRequestEvent(data);
-            unsigned long handleWsEndTime = millis();
-            Serial.println("RemoteSigner::handleWebsocketMessage() - Time taken to process message: " + String(handleWsEndTime - handleWsStartTime) + " ms");
-        }
-        else if (message.indexOf("[\"OK\"") != -1)
-        {
-            // TODO: Handle OK responses if needed? idk...
-        }
+        String sender, ciphertext;
+        // Parse the length-delimited WebSocket payload once. Do not search string
+        // contents for EVENT/kind markers or assume a trailing NUL byte exists.
+        if (!nostr::parseSigningEnvelope(reinterpret_cast<const char*>(data), len, sender, ciphertext)) return;
+        handleSigningRequestEvent(sender, ciphertext);
     }
 
-    void handleSigningRequestEvent(uint8_t *data)
+    void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext)
     {
-        String dataStr = String((char *)data);
-        Serial.println("RemoteSigner::handleSigningRequestEvent() - Processing signing request");
-
-        // Extract sender public key from the event using nostr library
-        String requestingPubKey = nostr::getSenderPubKeyHex(dataStr);
-        Serial.println("RemoteSigner::handleSigningRequestEvent() - Requesting pubkey: " + requestingPubKey);
-
-        // Determine encryption type (NIP-04 vs NIP-44) and decrypt using device keypair
-        String decryptedMessage = "";
-        if (dataStr.indexOf("?iv=") != -1)
-        {
-            Serial.println("RemoteSigner::handleSigningRequestEvent() - Using NIP-04 decryption");
-            decryptedMessage = nostr::nip04Decrypt(devicePrivateKeyHex.c_str(), dataStr);
-        }
-        else
-        {
-            Serial.println("RemoteSigner::handleSigningRequestEvent() - Using NIP-44 decryption");
-            decryptedMessage = nostr::nip44Decrypt(devicePrivateKeyHex.c_str(), dataStr);
-        }
+        String decryptedMessage = ciphertext.indexOf("?iv=") >= 0
+            ? nostr::decryptNip04Ciphertext(ciphertext, devicePrivateKeyHex, requestingPubKey)
+            : executeDecryptMessageNip44(ciphertext, devicePrivateKeyHex, requestingPubKey);
 
         if (decryptedMessage.length() == 0)
         {
@@ -448,10 +422,9 @@ namespace RemoteSigner
             return;
         }
 
-        Serial.println("RemoteSigner::handleSigningRequestEvent() - Decrypted message: " + decryptedMessage);
-
         // Parse the decrypted JSON
-        DeserializationError error = deserializeJson(eventDoc, decryptedMessage);
+        DeserializationError error = nostr::json::parse(eventDoc, decryptedMessage.c_str(), decryptedMessage.length(),
+            nostr::json::MAX_REQUEST_BYTES, nostr::json::MAX_REQUEST_CAPACITY);
         if (error)
         {
             Serial.println("RemoteSigner::handleSigningRequestEvent() - JSON parsing failed: " + String(error.c_str()));
@@ -550,7 +523,8 @@ namespace RemoteSigner
         String eventParams = doc["params"][0].as<String>();
 
         // Parse the event data from the first parameter
-        DeserializationError parseError = deserializeJson(eventParamsDoc, eventParams);
+        DeserializationError parseError = nostr::json::parse(eventParamsDoc, eventParams.c_str(), eventParams.length(),
+            nostr::json::MAX_REQUEST_BYTES, nostr::json::MAX_REQUEST_CAPACITY);
         if (parseError)
         {
             Serial.println("RemoteSigner::handleSignEvent() - Failed to parse event params: " + String(parseError.c_str()));
@@ -565,7 +539,6 @@ namespace RemoteSigner
         unsigned long timestamp = eventParamsDoc["created_at"];
 
         Serial.println("RemoteSigner::handleSignEvent() - Event kind: " + String(kind));
-        Serial.println("RemoteSigner::handleSignEvent() - Content: " + content.substring(0, 50) + "...");
 
         // Show signing confirmation on display
         displaySigningRequest("Kind " + String(kind), content.substring(0, 30) + "...");
@@ -827,7 +800,7 @@ namespace RemoteSigner
         // String responseMsg = secret.length() > 0 ? "{\"id\":\"" + requestId + "\",\"result\":\"" + secret + "\"}" : "{\"id\":\"" + requestId + "\",\"result\":\"ack\"}";
         String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"ack\"}";
 
-        Serial.println("RemoteSigner::sendConnectResponse() - Sending connect response: " + responseMsg);
+        Serial.println("RemoteSigner::sendConnectResponse() - Sending connect response");
 
         String encryptedResponse = nostr::getEncryptedDm(
             devicePrivateKeyHex.c_str(),
@@ -1128,7 +1101,7 @@ namespace RemoteSigner
 
     void displaySigningRequest(const String &eventKind, const String &content)
     {
-        Serial.println("RemoteSigner::displaySigningRequest() - " + eventKind + ": " + content);
+        Serial.println("RemoteSigner::displaySigningRequest() - " + eventKind);
     }
 
     void displayConnectionStatus(bool connected)
@@ -1164,8 +1137,7 @@ namespace RemoteSigner
                 statusColor = 0x9E9E9E; // Grey
             }
 
-            lv_label_set_text(status_label, statusText.c_str());
-            lv_obj_set_style_text_color(status_label, lv_color_hex(statusColor), 0);
+            UIUpdates::statusLabel(status_label, statusText.c_str(), statusColor);
         }
     }
 

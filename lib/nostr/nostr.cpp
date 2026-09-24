@@ -1,4 +1,5 @@
 #include "nostr.h"
+#include "bounded_json.h"
 #include "nip44/nip44.h"
 #include "crypto_cache.h"
 #include <mbedtls/aes.h>
@@ -13,6 +14,7 @@ namespace nostr
     #define NOSTR_TRACE(...) ((void)0)
 
     DynamicJsonDocument nostrEventDoc(0);
+    size_t maxEnvelopeCapacity = json::MAX_ENVELOPE_CAPACITY;
     size_t maxCiphertextBytes = 65536;
 
     unsigned long timer = 0;
@@ -40,7 +42,9 @@ namespace nostr
 
     void initMemorySpace(size_t nostrEventDocCapacity, size_t encryptedMessageBinSize)
     {
-        nostrEventDoc = DynamicJsonDocument(nostrEventDocCapacity);
+        nostrEventDoc = DynamicJsonDocument(0);
+        maxEnvelopeCapacity = nostrEventDocCapacity < json::MAX_ENVELOPE_CAPACITY
+            ? nostrEventDocCapacity : json::MAX_ENVELOPE_CAPACITY;
         maxCiphertextBytes = encryptedMessageBinSize;
     }
 
@@ -127,44 +131,36 @@ namespace nostr
         return result;
     }
 
+    bool parseSigningEnvelope(const char* data, size_t length, String& sender, String& ciphertext)
+    {
+        sender = "";
+        ciphertext = "";
+        if (json::parse(nostrEventDoc, data, length, json::MAX_ENVELOPE_BYTES, maxEnvelopeCapacity) ||
+            !json::isSigningEnvelope(nostrEventDoc)) return false;
+        sender = nostrEventDoc[2]["pubkey"].as<String>();
+        ciphertext = nostrEventDoc[2]["content"].as<String>();
+        return true;
+    }
+
     String getContent(const String &serialisedJson)
     {
-        DeserializationError error = deserializeJson(nostrEventDoc, serialisedJson);
-        if (error)
-        {
-            Serial.print(F("deserializeJson() failed: "));
-            Serial.println(error.c_str());
-        }
-        return nostrEventDoc[2]["content"];
+        if (json::parse(nostrEventDoc, serialisedJson.c_str(), serialisedJson.length(),
+                        json::MAX_ENVELOPE_BYTES, maxEnvelopeCapacity)) return "";
+        return nostrEventDoc[2]["content"].as<String>();
     }
 
     String getSenderPubKeyHex(const String &serialisedJson)
     {
-        DeserializationError error = deserializeJson(nostrEventDoc, serialisedJson);
-        if (error)
-        {
-            Serial.print(F("deserializeJson() failed: "));
-            Serial.println(error.c_str());
-        }
-        return nostrEventDoc[2]["pubkey"];
+        if (json::parse(nostrEventDoc, serialisedJson.c_str(), serialisedJson.length(),
+                        json::MAX_ENVELOPE_BYTES, maxEnvelopeCapacity)) return "";
+        return nostrEventDoc[2]["pubkey"].as<String>();
     }
 
     std::pair<String, String> getPubKeyAndContent(const String &serialisedJson)
     {
-        DeserializationError error = deserializeJson(nostrEventDoc, serialisedJson);
-        if (error)
-        {
-            Serial.print(F("deserializeJson() failed: "));
-            Serial.println(error.c_str());
-            return std::make_pair("", "");
-        }
-
-        // Extract the sender public key and content from the document
-        String senderPubKeyHex = nostrEventDoc[2]["pubkey"];
-        String content = nostrEventDoc[2]["content"];
-
-        // Return both values as a pair
-        return std::make_pair(senderPubKeyHex, content);
+        if (json::parse(nostrEventDoc, serialisedJson.c_str(), serialisedJson.length(),
+                        json::MAX_ENVELOPE_BYTES, maxEnvelopeCapacity)) return {"", ""};
+        return {nostrEventDoc[2]["pubkey"].as<String>(), nostrEventDoc[2]["content"].as<String>()};
     }
 
     String nip04Decrypt(const char *privateKeyHex, String serialisedJson)

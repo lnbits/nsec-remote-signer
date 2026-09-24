@@ -11,11 +11,14 @@
 
 namespace nostr
 {
+    // Capacity is a lazy allocation ceiling; no JSON pool is allocated at startup.
     void initMemorySpace(size_t nostrEventDocCapacity, size_t encryptedMessageBinSize);
 
     void _logToSerialWithTitle(String title, String message);
 
     void stringToByteArray(const char *input, int padding_diff, byte *output);
+
+    bool parseSigningEnvelope(const char* data, size_t length, String& sender, String& ciphertext);
 
     String getContent(const String &serialisedJson);
 

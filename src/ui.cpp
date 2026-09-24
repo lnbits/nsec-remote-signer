@@ -70,6 +70,8 @@ namespace UI {
     }
     
     void cleanupGlobalPointers() {
+        WiFiManager::setMainStatusLabel(nullptr);
+        RemoteSigner::setStatusLabel(nullptr);
         display_label = NULL;
         wifi_list = NULL;
         qr_canvas = NULL;

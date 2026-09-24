@@ -190,7 +190,8 @@ namespace Display {
         uint32_t h = lv_area_get_height(area);
 
         gfx->draw16bitRGBBitmap(area->x1, area->y1, (uint16_t *)color_p, w, h);
-        gfx->flush();
+        // Each LVGL chunk updates the canvas; send the complete frame only once.
+        if (lv_disp_flush_is_last(disp)) gfx->flush();
 
         lv_disp_flush_ready(disp);
     }

@@ -1,4 +1,5 @@
 #include "wifi_manager.h"
+#include "ui_updates.h"
 #include <WiFi.h>
 #include "settings.h"
 #include "app.h"
@@ -173,8 +174,7 @@ namespace WiFiManager {
     static void mainStatusUpdaterCB(lv_timer_t *timer) {
         if (ap_mode_active) {
             if (main_wifi_status_label != NULL && lv_obj_is_valid(main_wifi_status_label)) {
-                lv_label_set_text(main_wifi_status_label, "AP Mode Active");
-                lv_obj_set_style_text_color(main_wifi_status_label, lv_color_hex(0x4CAF50), 0);
+                UIUpdates::statusLabel(main_wifi_status_label, "AP Mode Active", 0x4CAF50);
             }
             // Relay status will be handled by external modules
             return;
@@ -183,16 +183,13 @@ namespace WiFiManager {
         if (main_wifi_status_label != NULL && lv_obj_is_valid(main_wifi_status_label)) {
             if (WiFi.status() == WL_CONNECTED) {
                 String status_text = String(LV_SYMBOL_WIFI) + " " + WiFi.SSID();
-                lv_label_set_text(main_wifi_status_label, status_text.c_str());
-                lv_obj_set_style_text_color(main_wifi_status_label, lv_color_hex(0x00FF00), 0);
+                UIUpdates::statusLabel(main_wifi_status_label, status_text.c_str(), 0x00FF00);
             } else {
                 unsigned long current_time = millis();
                 if (wifi_connection_attempted && (current_time - wifi_connect_start_time > WIFI_CONNECT_TIMEOUT)) {
-                    lv_label_set_text(main_wifi_status_label, LV_SYMBOL_WIFI " Timeout");
-                    lv_obj_set_style_text_color(main_wifi_status_label, lv_color_hex(0xFF5722), 0);
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Timeout", 0xFF5722);
                 } else {
-                    lv_label_set_text(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected");
-                    lv_obj_set_style_text_color(main_wifi_status_label, lv_color_hex(0x9E9E9E), 0);
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected", 0x9E9E9E);
                 }
             }
         }

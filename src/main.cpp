@@ -26,9 +26,10 @@
 
 // Import Nostr library for memory initialization
 #include "../lib/nostr/nostr.h"
+#include "../lib/nostr/bounded_json.h"
 
-// Memory space definitions for Nostr operations to prevent heap fragmentation
-#define EVENT_NOTE_SIZE 2000000
+// Bounded JSON capacity is allocated on demand, not reserved at startup.
+#define EVENT_NOTE_SIZE nostr::json::MAX_ENVELOPE_CAPACITY
 #define ENCRYPTED_MESSAGE_BIN_SIZE 100000
     
 
