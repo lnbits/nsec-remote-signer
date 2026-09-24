@@ -2,6 +2,9 @@
 #include "bounded_json.h"
 #include "ui_updates.h"
 #include "remote_signer.h"
+#include "relay_state.h"
+#include "relay_protocol.h"
+#include "relay_socket.h"
 #include "settings.h"
 #include "ui.h"
 #include "app.h"
@@ -33,8 +36,7 @@ namespace RemoteSigner
     }
 
     // WebSocket client
-    static WebSocketsClient webSocket;
-    static unsigned long last_loop_time = 0;
+    static RelaySocket webSocket;
 
     // Configuration
     static String relayUrl = "";
@@ -58,20 +60,12 @@ namespace RemoteSigner
 
     // Connection state
     static bool signer_initialized = false;
-    static bool connection_in_progress = false;
-    static unsigned long last_connection_attempt = 0;
-    static unsigned long last_ws_ping = 0;
-    static unsigned long last_ws_message_received = 0;
-    static int reconnection_attempts = 0;
-    static unsigned long last_reconnect_attempt = 0;
-    static bool manual_reconnect_needed = false;
-
-    // WebSocket fragment management
-    static bool ws_fragment_in_progress = false;
-    static String ws_fragmented_message = "";
-    static size_t ws_fragment_total_size = 0;
-    static size_t ws_fragment_received_size = 0;
-    static unsigned long ws_fragment_start_time = 0;
+    static Relay::Connection connection;
+    static Relay::Deliveries deliveries;
+    static Relay::Fragments fragments;
+    static const char* reconnectReason = nullptr;
+    static bool closingTransport = false;
+    static uint32_t sessionGeneration = 0;
 
     // SNTP runs in the network stack, never waiting for a reply on the UI task.
     static bool timeSyncStarted = false;
@@ -82,6 +76,7 @@ namespace RemoteSigner
     static lv_obj_t *status_label = nullptr;
 
     // Memory allocation for JSON documents
+    static DynamicJsonDocument relayDoc(0);
     static DynamicJsonDocument eventDoc(0);
     static DynamicJsonDocument eventParamsDoc(0);
 
@@ -228,184 +223,167 @@ namespace RemoteSigner
         return "bunker://" + devicePublicKeyHex + "?relay=" + relayUrl + "&secret=" + secretKey;
     }
 
-    void connectToRelay()
-    {
-        if (!signer_initialized || relayUrl.length() == 0)
-        {
-            Serial.println("RemoteSigner::connectToRelay() - Cannot connect: not initialized or no relay URL");
-            return;
-        }
-
-        if (!WiFiManager::isConnected())
-        {
-            Serial.println("RemoteSigner::connectToRelay() - Cannot connect: WiFi not connected");
-            return;
-        }
-
-        if (connection_in_progress)
-        {
-            Serial.println("RemoteSigner::connectToRelay() - Connection already in progress");
-            return;
-        }
-
-        Serial.println("RemoteSigner::connectToRelay() - Connecting to relay: " + relayUrl);
-        Serial.println("Connection attempt #" + String(reconnection_attempts + 1) + " of " + String(Config::MAX_RECONNECT_ATTEMPTS));
-
-        connection_in_progress = true;
-        last_connection_attempt = millis();
-
-        // Update status display immediately
-        displayConnectionStatus(false);
-
-        // Extract hostname from relay URL (remove wss:// prefix)
-        String hostname = relayUrl;
-        hostname.replace("wss://", "");
-        hostname.replace("ws://", "");
-
-        webSocket.beginSSL(hostname.c_str(), 443, "/");
-        webSocket.onEvent(websocketEvent);
-        webSocket.setReconnectInterval(Config::MIN_RECONNECT_INTERVAL);
-
-        if (status_callback)
-        {
-            status_callback(false, "Connecting to relay...");
-        }
+    static void requestReconnect(const char* reason) {
+        if (connection.phase != Relay::Connection::Stopped && !closingTransport)
+            reconnectReason = reason;
     }
 
-    void disconnect()
-    {
+    static void closeSession() {
+        // Never called inside a WebSocket callback (its receive frame is live).
+        closingTransport = true;
+        webSocket.closeTransport();
+        closingTransport = false;
+        reconnectReason = nullptr;
+        ++sessionGeneration;
+        fragments.reset();
         nostr::crypto::clearCaches();
-        Serial.println("RemoteSigner::disconnect() - Disconnecting from relay");
-        Serial.println("Connection was active for: " + String((millis() - last_connection_attempt) / 1000) + "s");
+        bool signedResponsePending = false;
+        for (const auto& pending : deliveries.entries)
+            signedResponsePending |= pending.id[0] && pending.completion == Relay::Completion::SignedEvent;
+        if (deliveries.clear()) UI::showErrorToast("Response delivery unknown; connection lost");
+        if (signedResponsePending && signing_callback) signing_callback(false);
+    }
 
-        webSocket.disconnect();
-        connection_in_progress = false;
+    void connectToRelay() {
+        if (!signer_initialized || relayUrl.isEmpty()) return;
+        connection.request(millis()); // Repeated notifications do not reset backoff.
+        displayConnectionStatus(isConnected());
+    }
 
-        // Update status display immediately
+    void disconnect() {
+        connection.stop(); // Explicit disconnect disables all future attempts.
+        closeSession();
         displayConnectionStatus(false);
+        if (status_callback) status_callback(false, "Disconnected");
+    }
 
-        if (status_callback)
-        {
-            status_callback(false, "Disconnected");
+    static bool sendResponse(String& wire, Relay::Completion completion = Relay::Completion::Response) {
+        // Extract just the event ID without allocating a second ciphertext copy.
+        char id[65];
+        int slot = Relay::outgoingId(wire.c_str(), wire.length(), id) && isConnected()
+            ? deliveries.add(id, millis(), completion) : -1;
+        if (slot < 0) {
+            UI::showErrorToast("Response not sent; retry request");
+            return false;
+        }
+        if (!webSocket.sendTXT(wire)) {
+            deliveries.remove(slot);
+            UI::showErrorToast("Response delivery unknown; send failed");
+            requestReconnect("Response send failed");
+            return false;
+        }
+        Serial.println("Response sent; awaiting relay acknowledgement");
+        return true;
+    }
+
+    void resetWebsocketFragmentState() { fragments.reset(); }
+    bool isFragmentInProgress() { return fragments.active; }
+    void handleFragment(uint8_t* payload, size_t length, bool isBinary, bool isLast) {
+        if (isBinary || !fragments.append(payload, length, millis())) {
+            fragments.reset();
+            requestReconnect("Invalid or oversized fragmented message");
+            return;
+        }
+        if (isLast) {
+            handleWebsocketMessage(nullptr, const_cast<uint8_t*>(fragments.data()), fragments.size);
+            fragments.reset();
         }
     }
 
-    void websocketEvent(WStype_t type, uint8_t *payload, size_t length)
-    {
-        switch (type)
-        {
+    void websocketEvent(WStype_t type, uint8_t *payload, size_t length) {
+        if (closingTransport || connection.phase == Relay::Connection::Stopped) return;
+        switch (type) {
         case WStype_DISCONNECTED:
-            nostr::crypto::clearCaches();
-            Serial.println("RemoteSigner::websocketEvent() - WebSocket Disconnected");
-            connection_in_progress = false;
-
-            // Update status display immediately
-            displayConnectionStatus(false);
-
-            if (reconnection_attempts < Config::MAX_RECONNECT_ATTEMPTS)
-            {
-                reconnection_attempts++;
-                Serial.println("RemoteSigner::websocketEvent() - Scheduling reconnection attempt " + String(reconnection_attempts));
-                manual_reconnect_needed = true;
-
-                if (status_callback)
-                {
-                    status_callback(false, "Reconnecting...");
-                }
-            }
-            else
-            {
-                Serial.println("RemoteSigner::websocketEvent() - Max reconnection attempts reached");
-                if (status_callback)
-                {
-                    status_callback(false, "Connection failed");
-                }
-            }
+            requestReconnect("Connection lost");
             break;
-
-        case WStype_CONNECTED:
-            Serial.println("RemoteSigner::websocketEvent() - WebSocket Connected to: " + String((char *)payload));
-            connection_in_progress = false;
-            reconnection_attempts = 0;
-            manual_reconnect_needed = false;
-            last_ws_message_received = millis();
-
-            // Update status display immediately
+        case WStype_CONNECTED: {
+            connection.connected(millis());
+            String subscription = "[\"REQ\",\"signer\",{\"kinds\":[24133],\"#p\":[\"" + devicePublicKeyHex + "\"],\"limit\":0}]";
+            if (devicePublicKeyHex.isEmpty() || !webSocket.sendTXT(subscription)) {
+                requestReconnect("Subscription send failed");
+                break;
+            }
             displayConnectionStatus(true);
-
-            // Subscribe to NIP-46 events for our device public key
-            if (devicePublicKeyHex.length() > 0)
-            {
-                String subscription = "[\"REQ\", \"signer\", {\"kinds\":[24133], \"#p\":[\"" + devicePublicKeyHex + "\"], \"limit\":0}]";
-                webSocket.sendTXT(subscription);
-                Serial.println("RemoteSigner::websocketEvent() - Sent subscription: " + subscription);
-            }
-
-            if (status_callback)
-            {
-                status_callback(true, "Connected");
-            }
+            if (status_callback) status_callback(true, "Connected");
             break;
-
+        }
         case WStype_TEXT:
-            last_ws_message_received = millis();
-            handleWebsocketMessage(nullptr, payload, length);
+            if (fragments.active) requestReconnect("Overlapping fragmented messages");
+            else handleWebsocketMessage(nullptr, payload, length);
             break;
-        
         case WStype_FRAGMENT_TEXT_START:
-            // TODO: Implement fragmented text handling if ever needed
-            Serial.printf("[WSc] Fragment text start, length: %u\\n", length);
+            if (!fragments.start(millis())) requestReconnect("Overlapping fragmented messages");
+            else handleFragment(payload, length, false, false);
             break;
-            
-        case WStype_FRAGMENT_BIN_START:
-            Serial.printf("[WSc] Fragment binary start, length: %u\\n", length);
-            break;
-            
         case WStype_FRAGMENT:
-            Serial.printf("[WSc] Fragment received, total size: %u\\n", ws_fragment_received_size);
-            break;
-            
         case WStype_FRAGMENT_FIN:
-            Serial.println("[WSc] Fragment finished");
+            handleFragment(payload, length, false, type == WStype_FRAGMENT_FIN);
             break;
-
         case WStype_BIN:
-            Serial.println("RemoteSigner::websocketEvent() - Received binary message");
-            last_ws_message_received = millis();
-            handleWebsocketMessage(nullptr, payload, length);
+        case WStype_FRAGMENT_BIN_START:
+            requestReconnect("Unsupported binary relay message");
             break;
-
-        case WStype_PING:
-            Serial.println("RemoteSigner::websocketEvent() - Received ping");
-            last_ws_message_received = millis();
-            break;
-
         case WStype_PONG:
-            last_ws_message_received = millis();
-            break;
-
-        case WStype_ERROR:
-            Serial.println("RemoteSigner::websocketEvent() - WebSocket Error");
-            connection_in_progress = false;
-            manual_reconnect_needed = true;
-
-            if (status_callback)
-            {
-                status_callback(false, "Connection error");
+            if (length == sizeof(uint32_t)) {
+                uint32_t token;
+                memcpy(&token, payload, sizeof(token));
+                connection.pong(token);
             }
             break;
-
-        default:
+        case WStype_PING:
+            // The library replies automatically. A server ping is not our pong.
             break;
+        case WStype_ERROR:
+            requestReconnect("WebSocket error");
+            break;
+        default: break;
         }
     }
 
-    void handleWebsocketMessage(void *arg, uint8_t *data, size_t len)
-    {
-        String sender, ciphertext;
-        // Parse the length-delimited WebSocket payload once. Do not search string
-        // contents for EVENT/kind markers or assume a trailing NUL byte exists.
-        if (!nostr::parseSigningEnvelope(reinterpret_cast<const char*>(data), len, sender, ciphertext)) return;
+    void handleWebsocketMessage(void *arg, uint8_t *data, size_t len) {
+        if (reconnectReason) return;
+        if (nostr::json::parse(relayDoc, reinterpret_cast<const char*>(data), len,
+                nostr::json::MAX_ENVELOPE_BYTES, nostr::json::MAX_ENVELOPE_CAPACITY)) return;
+        if (!relayDoc.is<JsonArray>() || !relayDoc[0].is<const char*>()) return;
+        JsonString type = relayDoc[0].as<JsonString>();
+        if (type.size() != strlen(type.c_str())) return;
+        if (strcmp(type.c_str(), "OK") == 0) {
+            if (!Relay::acknowledgement(relayDoc)) return;
+            const char* id = relayDoc[1];
+            int slot = deliveries.find(id);
+            if (slot < 0) return; // Unsolicited, duplicate or late acknowledgement.
+            auto completion = deliveries.entries[slot].completion;
+            bool accepted = relayDoc[2];
+            deliveries.remove(slot);
+            if (!accepted) UI::showErrorToast("Relay rejected response; retry request");
+            else if (completion == Relay::Completion::Connect) {
+                UI::loadScreen(UI::SCREEN_SIGNER_STATUS);
+                UI::showSuccessToast("Client response accepted by relay");
+            }
+            if (completion == Relay::Completion::SignedEvent && signing_callback)
+                signing_callback(accepted);
+            Serial.println(accepted ? "Relay accepted response" : "Relay rejected response");
+            return;
+        }
+        if (strcmp(type.c_str(), "CLOSED") == 0) {
+            if (relayDoc.size() == 3 && relayDoc[1].is<const char*>() &&
+                relayDoc[1].as<JsonString>().size() == 6 &&
+                strcmp(relayDoc[1], "signer") == 0 && relayDoc[2].is<const char*>())
+                requestReconnect("Relay closed signer subscription");
+            return;
+        }
+        if (strcmp(type.c_str(), "NOTICE") == 0) {
+            Serial.println("Relay sent a notice"); // Do not print arbitrary relay payloads.
+            return;
+        }
+        if (!nostr::json::isSigningEnvelope(relayDoc)) return;
+        if (relayDoc[1].as<JsonString>().size() != 6 || strcmp(relayDoc[1], "signer") != 0) return;
+        if (deliveries.full()) {
+            UI::showErrorToast("Waiting for relay acknowledgements; retry request");
+            return;
+        }
+        String sender = relayDoc[2]["pubkey"].as<String>();
+        String ciphertext = relayDoc[2]["content"].as<String>();
         handleSigningRequestEvent(sender, ciphertext);
     }
 
@@ -581,7 +559,7 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse, Relay::Completion::SignedEvent)) return;
         Serial.println("RemoteSigner::handleSignEvent() - Event signed and response sent");
 
         // Hide signing modal after 250ms delay as requested
@@ -590,11 +568,7 @@ namespace RemoteSigner
         // Show notification on device screen
         UI::showEventSignedNotification(String(kind), content);
 
-        // Notify UI of successful signing
-        if (signing_callback)
-        {
-            signing_callback(true);
-        }
+        // Signing is local; response acceptance is reported by the relay OK handler.
     }
 
     void handlePing(DynamicJsonDocument &doc, const char *requestingPubKey)
@@ -617,7 +591,7 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handlePing() - Pong sent to: " + String(requestingPubKey));
     }
 
@@ -641,7 +615,7 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handleGetPublicKey() - Public key sent to: " + String(requestingPubKey));
     }
 
@@ -668,7 +642,7 @@ namespace RemoteSigner
             responseMsg,
             "nip04");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handleNip04Encrypt() - NIP-04 encryption completed");
     }
 
@@ -695,7 +669,7 @@ namespace RemoteSigner
             responseMsg,
             "nip04");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handleNip04Decrypt() - NIP-04 decryption completed");
     }
 
@@ -723,7 +697,7 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handleNip44Encrypt() - NIP-44 encryption completed");
     }
 
@@ -751,7 +725,7 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse)) return;
         Serial.println("RemoteSigner::handleNip44Decrypt() - NIP-44 decryption completed");
     }
 
@@ -797,6 +771,7 @@ namespace RemoteSigner
         String requestId;
         String secret;
         bool isActive = false;
+        uint32_t generation = 0;
     };
     static PendingAuthRequest pendingAuth;
 
@@ -817,10 +792,9 @@ namespace RemoteSigner
             responseMsg,
             "nip44");
 
-        webSocket.sendTXT(encryptedResponse);
+        if (!sendResponse(encryptedResponse, Relay::Completion::Connect)) return;
         Serial.println("RemoteSigner::sendConnectResponse() - Response sent");
-        UI::loadScreen(UI::SCREEN_SIGNER_STATUS);
-        UI::showSuccessToast("Client connected");
+        // Connection success is shown only after a positive relay acknowledgement.
     }
 
     bool promptUserForAuthorization(const String &requestingNpub, const String &requestId, const String &secret)
@@ -832,6 +806,7 @@ namespace RemoteSigner
         pendingAuth.requestId = requestId;
         pendingAuth.secret = secret;
         pendingAuth.isActive = true;
+        pendingAuth.generation = sessionGeneration;
 
         // Show user confirmation dialog
         String truncatedPubkey = requestingNpub.substring(0, 16) + "...";
@@ -839,6 +814,11 @@ namespace RemoteSigner
         
         UI::showConfirmationDialog("Client Authorization", message, [](bool approved) {
             if (!pendingAuth.isActive) return;
+            if (pendingAuth.generation != sessionGeneration || !isConnected()) {
+                pendingAuth.isActive = false;
+                UI::showErrorToast("Connection changed; retry authorization");
+                return;
+            }
             
             if (approved) {
                 addAuthorizedClient(pendingAuth.clientPubKey.c_str());
@@ -971,117 +951,73 @@ namespace RemoteSigner
         Serial.println("RemoteSigner::clearAllAuthorizedClients() - All authorized clients cleared");
     }
 
-    unsigned long wsLoopCounter = 0;
-    void processLoop()
-    {
+    void processLoop() {
         nostr::crypto::expireCaches();
-        if (!signer_initialized || WiFiManager::isBackgroundOperationsPaused())
-        {
+        if (!signer_initialized) return;
+        uint32_t now = millis();
+        bool paused = WiFiManager::isBackgroundOperationsPaused();
+        bool online = WiFiManager::isConnected();
+        if (!online || paused) {
+            if (connection.phase == Relay::Connection::Connecting ||
+                connection.phase == Relay::Connection::Connected) {
+                closeSession();
+                connection.failed(now);
+                displayConnectionStatus(false);
+                if (status_callback) status_callback(false, paused ? "Relay paused" : "WiFi disconnected");
+            }
             return;
         }
-
-        // Only update time and process WebSocket if WiFi is connected
-        if (WiFiManager::isConnected())
-        {
-            unsigned long now = millis();
-            if (!timeSyncStarted)
-            {
-                configTime(0, 0, "pool.ntp.org");
-                sntp_set_sync_interval(60000);
-                timeSyncStarted = true;
-            }
-
-            // Process WebSocket events
-            webSocket.loop();
-            // Serial.println("WS loop iteration: " + String(wsLoopCounter++));
-
-            if (now - last_ws_ping > Config::WS_PING_INTERVAL)
-            {
-                sendPing();
-                last_ws_ping = now;
+        if (!timeSyncStarted) {
+            configTime(0, 0, "pool.ntp.org");
+            sntp_set_sync_interval(60000);
+            timeSyncStarted = true;
+        }
+        if (connection.due(now)) {
+            closeSession();
+            // Existing relay URL semantics retained: secure host on port 443.
+            String hostname = relayUrl;
+            hostname.replace("wss://", "");
+            hostname.replace("ws://", "");
+            webSocket.beginSSL(hostname.c_str(), 443, "/");
+            webSocket.onEvent(websocketEvent);
+            connection.begin(now);
+            displayConnectionStatus(false);
+            if (status_callback) status_callback(false, "Connecting to relay...");
+            webSocket.attempt();
+        } else if (connection.phase == Relay::Connection::Connecting ||
+                   connection.phase == Relay::Connection::Connected) {
+            webSocket.poll(); // Never initiates a TCP connection.
+        }
+        now = millis(); // Socket and signing callbacks can take significant time.
+        if (connection.connectExpired(now)) requestReconnect("Connection deadline exceeded");
+        if (connection.pongExpired(now)) requestReconnect("Pong deadline exceeded");
+        if (fragments.expired(now)) requestReconnect("Fragment deadline exceeded");
+        if (!reconnectReason && connection.pingDue(now)) sendPing();
+        bool expired = false;
+        for (size_t i = 0; i < Relay::Deliveries::CAPACITY; ++i) {
+            if (deliveries.expired(i, now)) {
+                if (deliveries.entries[i].completion == Relay::Completion::SignedEvent && signing_callback)
+                    signing_callback(false);
+                deliveries.remove(i);
+                expired = true;
             }
         }
-
-        unsigned long now = millis();
-
-        // Periodic status updates every 5 seconds
-        static unsigned long last_status_update = 0;
-        if (now - last_status_update > 5000)
-        {
-            displayConnectionStatus(isConnected());
-            last_status_update = now;
-        }
-
-        // Only do connection-related checks if WiFi is connected
-        if (WiFiManager::isConnected())
-        {
-            // Debug: Log connection health every 30 seconds
-            static unsigned long last_debug_log = 0;
-            if (now - last_debug_log > 30000)
-            {
-                if (isConnected())
-                {
-                    Serial.println("RemoteSigner::processLoop() - Connection healthy. Last message: " + String((now - last_ws_message_received) / 1000) + "s ago");
-                }
-                else
-                {
-                    Serial.println("RemoteSigner::processLoop() - Not connected. Manual reconnect needed: " + String(manual_reconnect_needed ? "Yes" : "No"));
-                }
-                last_debug_log = now;
-            }
-
-            // Check connection health
-            if (isConnected() && (now - last_ws_message_received > Config::CONNECTION_TIMEOUT))
-            {
-                Serial.println("RemoteSigner::processLoop() - Connection timeout detected");
-                Serial.println("Last message received: " + String((now - last_ws_message_received) / 1000) + "s ago");
-                disconnect();
-                manual_reconnect_needed = true;
-            }
-
-            // Handle manual reconnection with exponential backoff
-            if (manual_reconnect_needed && !connection_in_progress && !isConnected())
-            {
-                unsigned long backoff_delay = Config::MIN_RECONNECT_INTERVAL * (1 << min(reconnection_attempts, 5)); // Cap at 32x base interval
-
-                if (now - last_reconnect_attempt >= backoff_delay)
-                {
-                    if (reconnection_attempts < Config::MAX_RECONNECT_ATTEMPTS)
-                    {
-                        Serial.println("RemoteSigner::processLoop() - Attempting manual reconnection #" + String(reconnection_attempts + 1));
-                        Serial.println("Backoff delay was: " + String(backoff_delay) + "ms");
-
-                        connectToRelay();
-                        last_reconnect_attempt = now;
-                        reconnection_attempts++;
-                    }
-                    else
-                    {
-                        Serial.println("RemoteSigner::processLoop() - Max reconnection attempts reached, giving up");
-                        // reboot the device
-                        ESP.restart();
-                        manual_reconnect_needed = false;
-                        reconnection_attempts = 0;
-
-                        // Update status display immediately
-                        displayConnectionStatus(false);
-
-                        if (status_callback)
-                        {
-                            status_callback(false, "Connection failed permanently");
-                        }
-                    }
-                }
-            }
+        if (expired) UI::showErrorToast("Response delivery unknown; no relay acknowledgement");
+        if (reconnectReason) {
+            Serial.println(String("Relay recovery: ") + reconnectReason);
+            closeSession();
+            connection.failed(millis());
+            displayConnectionStatus(false);
+            if (status_callback) status_callback(false, "Waiting to reconnect");
         }
     }
 
-    void sendPing()
-    {
-        if (isConnected())
-        {
-            webSocket.sendPing();
-        }
+    void sendPing() {
+        if (!isConnected() || connection.awaitingPong) return;
+        uint32_t token = esp_random();
+        connection.pingSent(millis(), token);
+        if (!webSocket.sendPing(reinterpret_cast<uint8_t*>(&token), sizeof(token)))
+            requestReconnect("Ping send failed");
     }
 
     bool isInitialized()
@@ -1091,7 +1027,7 @@ namespace RemoteSigner
 
     bool isConnected()
     {
-        return webSocket.isConnected();
+        return connection.phase == Relay::Connection::Connected && !reconnectReason && webSocket.isConnected();
     }
 
     unsigned long getUnixTimestamp()
@@ -1124,20 +1060,15 @@ namespace RemoteSigner
                 statusText = "Relay: Connected";
                 statusColor = 0x00FF00; // Green
             }
-            else if (connection_in_progress)
+            else if (connection.phase == Relay::Connection::Connecting)
             {
                 statusText = "Relay: Connecting...";
                 statusColor = 0xFFA500; // Orange
             }
-            else if (manual_reconnect_needed && reconnection_attempts > 0)
+            else if (connection.phase == Relay::Connection::Waiting)
             {
-                statusText = "Relay: Reconnecting (" + String(reconnection_attempts) + "/" + String(Config::MAX_RECONNECT_ATTEMPTS) + ")";
-                statusColor = 0xFFA500; // Orange
-            }
-            else if (reconnection_attempts >= Config::MAX_RECONNECT_ATTEMPTS)
-            {
-                statusText = "Relay: Failed";
-                statusColor = 0xFF0000; // Red
+                statusText = "Relay: Waiting to reconnect";
+                statusColor = 0xFFA500;
             }
             else
             {
@@ -1151,7 +1082,13 @@ namespace RemoteSigner
 
     // Getters
     String getRelayUrl() { return relayUrl; }
-    void setRelayUrl(const String &url) { relayUrl = url; }
+    void setRelayUrl(const String &url) {
+        if (relayUrl == url) return;
+        bool resume = connection.phase != Relay::Connection::Stopped;
+        disconnect();
+        relayUrl = url;
+        if (resume) connectToRelay();
+    }
     // Legacy compatibility functions (map to user keypair)
     String getPrivateKey() { return userPrivateKeyHex; }
     void setPrivateKey(const String &privKeyHex) { setUserPrivateKey(privKeyHex); }

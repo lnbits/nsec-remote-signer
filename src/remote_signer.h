@@ -99,16 +99,6 @@ namespace RemoteSigner {
     // Event signing UI callbacks
     typedef void (*signing_confirmation_callback_t)(bool approved);
     
-    // Constants
-    namespace Config {
-        const unsigned long WS_PING_INTERVAL = 5000;
-        const unsigned long WS_FRAGMENT_TIMEOUT = 30000;
-        const size_t WS_MAX_FRAGMENT_SIZE = 1024 * 1024;
-        const unsigned long CONNECTION_TIMEOUT = 30000;
-        const int MAX_RECONNECT_ATTEMPTS = 10;
-        const unsigned long MIN_RECONNECT_INTERVAL = 5000;
-    }
-    
     // NIP-46 Methods
     namespace Methods {
         extern const char* CONNECT;
