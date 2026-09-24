@@ -1,0 +1,2 @@
+pyserial==3.5
+ecdsa==0.19.2

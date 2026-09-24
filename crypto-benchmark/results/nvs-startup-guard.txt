@@ -1,0 +1,23 @@
+42014f72:	aeaca1        	l32r	a10, 42000a24 <_stext+0xa04>
+42014f75:	1b0c      	movi.n	a11, 1
+42014f77:	497265        	call8	4205e69c <esp_log_level_set>
+42014f7a:	45d3a5        	call8	4205acb4 <__wrap_nvs_flash_init>
+42014f7d:	aeaa81        	l32r	a8, 42000a28 <_stext+0xa08>
+42014f80:	0a2d      	mov.n	a2, a10
+42014f82:	8a8a      	add.n	a8, a10, a8
+--
+42014faa:	03d225        	call8	42018ccc <esp_partition_erase_range>
+42014fad:	202aa0        	or	a2, a10, a10
+42014fb0:	055a56        	bnez	a10, 42015009 <initArduino+0xc1>
+42014fb3:	45d025        	call8	4205acb4 <__wrap_nvs_flash_init>
+42014fb6:	0a2d      	mov.n	a2, a10
+42014fb8:	081256        	bnez	a2, 4201503d <initArduino+0xf5>
+42014fbb:	463be5        	call8	4205b378 <btInUse>
+--
+4205acb0:	f01d      	retw.n
+	...
+
+4205acb4 <__wrap_nvs_flash_init>:
+4205acb4:	004136        	entry	a1, 32
+4205acb7:	020c      	movi.n	a2, 0
+4205acb9:	f01d      	retw.n

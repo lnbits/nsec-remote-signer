@@ -1,0 +1,4 @@
+.pio/
+.local/
+include/local_keys.h
+__pycache__/

@@ -1,0 +1,129 @@
+Processing benchmark (platform: espressif32@6.12.0; framework: arduino; board: esp32-s3-n16r8v)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32-s3-n16r8v.html
+PLATFORM: Espressif 32 (6.12.0) > Espressif ESP32-S3-N16R8V (16 MB QD, 8MB PSRAM)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 16MB Flash
+DEBUG: Current (esp-builtin) On-board (esp-builtin) External (cmsis-dap, esp-bridge, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b 
+ - tool-esptoolpy @ 2.40900.250804 (4.9.0) 
+ - toolchain-riscv32-esp @ 8.4.0+2021r2-patch5 
+ - toolchain-xtensa-esp32s3 @ 8.4.0+2021r2-patch5
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 36 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- uBitcoin @ 0.2.0+sha.877542f
+|-- ArduinoJson @ 6.21.5
+|-- gmp-ino @ 0.1.0
+Building in release mode
+Compiling .pio/build/benchmark/src/aes_baseline.cpp.o
+Compiling .pio/build/benchmark/src/chacha_baseline.cpp.o
+Compiling .pio/build/benchmark/src/helpers_baseline.cpp.o
+Compiling .pio/build/benchmark/src/main.cpp.o
+Compiling .pio/build/benchmark/src/nip44_baseline.cpp.o
+Compiling .pio/build/benchmark/src/no_nvs.cpp.o
+Compiling .pio/build/benchmark/src/nostr_baseline.cpp.o
+Building .pio/build/benchmark/bootloader.bin
+Generating partitions .pio/build/benchmark/partitions.bin
+esptool.py v4.9.0
+Creating esp32s3 image...
+Merged 1 ELF section
+Successfully created esp32s3 image.
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/BaseClasses.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Bitcoin.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/BitcoinCurve.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Conversion.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Electrum.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/HDWallet.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Hash.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Networks.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/PSBT.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Script.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Transaction.cpp.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/segwit_addr.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/address.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/base58.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/bignum.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/bip39.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/ecdsa.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/hasher.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/hmac.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/memzero.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/pbkdf2.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/rand.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/rfc6979.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/ripemd160.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/secp256k1.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/sha2.c.o
+Compiling .pio/build/benchmark/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/sha3.c.o
+Compiling .pio/build/benchmark/lib6e5/gmp-ino/mini-gmp.c.o
+Compiling .pio/build/benchmark/lib6e5/gmp-ino/mini-mpq.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/Esp.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/FirmwareMSC.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/FunctionalInterrupt.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/HWCDC.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/HardwareSerial.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/IPAddress.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/IPv6Address.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/MD5Builder.cpp.o
+Archiving .pio/build/benchmark/lib038/libuBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce.a
+Compiling .pio/build/benchmark/FrameworkArduino/Print.cpp.o
+Indexing .pio/build/benchmark/lib038/libuBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce.a
+Compiling .pio/build/benchmark/FrameworkArduino/Stream.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/StreamString.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/Tone.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/USB.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/USBCDC.cpp.o
+Archiving .pio/build/benchmark/lib6e5/libgmp-ino.a
+Indexing .pio/build/benchmark/lib6e5/libgmp-ino.a
+Compiling .pio/build/benchmark/FrameworkArduino/USBMSC.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/WMath.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/WString.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/base64.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/cbuf.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-adc.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-bt.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-cpu.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-dac.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-gpio.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-i2c-slave.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-i2c.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-ledc.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-matrix.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-misc.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-psram.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-rgb-led.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-rmt.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-sigmadelta.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-spi.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-time.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-timer.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-tinyusb.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-touch.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/esp32-hal-uart.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/firmware_msc_fat.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/libb64/cdecode.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/libb64/cencode.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/main.cpp.o
+Compiling .pio/build/benchmark/FrameworkArduino/stdlib_noniso.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/wiring_pulse.c.o
+Compiling .pio/build/benchmark/FrameworkArduino/wiring_shift.c.o
+Archiving .pio/build/benchmark/libFrameworkArduino.a
+Indexing .pio/build/benchmark/libFrameworkArduino.a
+Linking .pio/build/benchmark/firmware.elf
+Retrieving maximum program size .pio/build/benchmark/firmware.elf
+Checking size .pio/build/benchmark/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]   8.2% (used 26772 bytes from 327680 bytes)
+Flash: [=         ]   9.8% (used 644333 bytes from 6553600 bytes)
+Building .pio/build/benchmark/firmware.bin with action:
+  "$PYTHONEXE" "$OBJCOPY" --chip esp32s3 elf2image --flash_mode ${__get_board_flash_mode(__env__)} --flash_freq ${__get_board_f_image(__env__)} --flash_size 16MB --elf-sha256-offset 0xb0 -o $TARGET $SOURCES
+Building .pio/build/benchmark/firmware.bin
+esptool.py v4.9.0
+Creating esp32s3 image...
+Merged 2 ELF sections
+Successfully created esp32s3 image.
+========================= [SUCCESS] Took 7.76 seconds =========================

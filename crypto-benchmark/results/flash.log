@@ -1,0 +1,80 @@
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Changing baud rate to 921600
+Changed.
+Configuring flash size...
+4096 (100 %)
+4096 (100 %)
+Read 4096 bytes at 0x00008000 in 0.1 seconds (541.0 kbit/s)...
+Staying in bootloader.
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Changing baud rate to 921600
+Changed.
+Configuring flash size...
+4096 (50 %)8192 (100 %)
+8192 (100 %)
+Read 8192 bytes at 0x0000e000 in 0.1 seconds (592.1 kbit/s)...
+Staying in bootloader.
+Writing application only: app0 at 0x10000; 644704 bytes
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting....
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Changing baud rate to 921600
+Changed.
+Configuring flash size...
+Flash will be erased from 0x00010000 to 0x000adfff...
+Compressed 644704 bytes to 356673...
+Writing at 0x00010000... (4 %)
+Writing at 0x00014b72... (9 %)
+Writing at 0x00018cba... (13 %)
+Writing at 0x00020369... (18 %)
+Writing at 0x0002a24f... (22 %)
+Writing at 0x00040147... (27 %)
+Writing at 0x00046044... (31 %)
+Writing at 0x0004c7ec... (36 %)
+Writing at 0x00051ec8... (40 %)
+Writing at 0x00057737... (45 %)
+Writing at 0x0005ccc4... (50 %)
+Writing at 0x000620f9... (54 %)
+Writing at 0x00068721... (59 %)
+Writing at 0x0006fc37... (63 %)
+Writing at 0x00077e1e... (68 %)
+Writing at 0x0007f521... (72 %)
+Writing at 0x00085693... (77 %)
+Writing at 0x0008d89a... (81 %)
+Writing at 0x000941b7... (86 %)
+Writing at 0x0009dc92... (90 %)
+Writing at 0x000a347f... (95 %)
+Writing at 0x000a8c5d... (100 %)
+Wrote 644704 bytes (356673 compressed) at 0x00010000 in 5.5 seconds (effective 937.9 kbit/s)...
+Hash of data verified.
+
+Leaving...
+Hard resetting via RTS pin...

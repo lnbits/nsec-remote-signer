@@ -1,0 +1,24 @@
+{
+  "selected_samples_sha256": "1c87d955984a88cfdf9b0e03d26c3b9af52567459e58412938fe9a8972436648",
+  "complete_passes": 3,
+  "selected_measurement_attempts": [
+    1,
+    2,
+    4
+  ],
+  "replaced_dataset_boot": 3,
+  "rejected_capture": "rejected-pass-3",
+  "missing_records_in_rejected_pass": {
+    "nip44_decrypt_baseline/32": [
+      52
+    ],
+    "nip44_decrypt_baseline/4096": [
+      19
+    ]
+  },
+  "samples_per_complete_pass": 7102,
+  "selected_samples": 21306,
+  "independently_verified_generated_signatures": 8586,
+  "expected_nip04_invalid_samples": 2544,
+  "unexpected_invalid_samples": 0
+}

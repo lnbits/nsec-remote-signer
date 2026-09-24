@@ -1,0 +1,12 @@
+{
+  "3": {
+    "cpu_mhz": "240",
+    "arduino": "2.0.17",
+    "idf": "v4.4.7-dirty",
+    "heap": "363488",
+    "psram": "8386295",
+    "firmware_bytes": "644704",
+    "mbedtls_hardware_aes": "1",
+    "failed_operations": 848
+  }
+}

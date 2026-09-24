@@ -1,0 +1,6 @@
+{
+  "partition_table_unchanged": true,
+  "ota_selection_unchanged": true,
+  "nvs_read_or_written_by_this_check": false,
+  "benchmark_left_installed": true
+}
