@@ -1,12 +1,10 @@
 #pragma once
 
 #include <Arduino.h>
-#include <WiFiUdp.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
-#include <NTPClient.h>
 #include <vector>
 #include <lvgl.h>
 #include "freertos/FreeRTOS.h"

@@ -11,10 +11,6 @@
 #include "../lib/nostr/nostr.h"
 
 namespace WiFiManager {
-    // Global WiFi state
-    static WiFiUDP ntpUDP;
-    static NTPClient timeClient(ntpUDP, "pool.ntp.org", 0, 60000);
-    
     // Connection management
     static unsigned long wifi_connect_start_time = 0;
     static const unsigned long WIFI_CONNECT_TIMEOUT = 10000; // 10 seconds
@@ -167,7 +163,6 @@ namespace WiFiManager {
         }
 
         lv_obj_set_user_data(status_label, (void*)attempts);
-        delay(1);
     }
     
     // Main status updater callback
@@ -199,13 +194,10 @@ namespace WiFiManager {
                            WiFi.status() == WL_CONNECTED ? "Connected" : "Disconnected");
         }
         
-        delay(1);
     }
     
     void init() {
         WiFi.mode(WIFI_STA);
-        timeClient.begin();
-        timeClient.setTimeOffset(0);
         
         // Create queues
         wifi_command_queue = xQueueCreate(10, sizeof(wifi_command_t));

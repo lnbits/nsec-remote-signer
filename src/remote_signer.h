@@ -3,8 +3,6 @@
 #include <Arduino.h>
 #include <WebSocketsClient.h>
 #include <ArduinoJson.h>
-#include <WiFiUdp.h>
-#include <NTPClient.h>
 #include <lvgl.h>
 
 namespace RemoteSigner {

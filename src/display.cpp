@@ -20,7 +20,6 @@ namespace Display {
     static const uint16_t screenHeight = TFT_HEIGHT;
     static lv_disp_draw_buf_t draw_buf;
     static lv_color_t *buf1 = nullptr;
-    static lv_color_t *buf2 = nullptr;
     
     // Touch coordinates
     static int32_t last_x = 0, last_y = 0;
@@ -108,10 +107,6 @@ namespace Display {
             heap_caps_free(buf1);
             buf1 = nullptr;
         }
-        if (buf2 != nullptr) {
-            heap_caps_free(buf2);
-            buf2 = nullptr;
-        }
         
         // Touch cleanup handled automatically (stack object)
         if (gfx != nullptr) {
@@ -137,18 +132,18 @@ namespace Display {
     }
     
     void setupLVGL() {
-        // Increase buffer size for smoother rendering
+        // Flush completes synchronously into the canvas; a second LVGL buffer
+        // cannot overlap rendering with transfers and would waste internal RAM.
         uint32_t bufSize = screenWidth * screenHeight / 5;
         buf1 = (lv_color_t*)heap_caps_malloc(bufSize * sizeof(lv_color_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        buf2 = (lv_color_t*)heap_caps_malloc(bufSize * sizeof(lv_color_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
         
-        if (!buf1 || !buf2) {
+        if (!buf1) {
             Serial.println("ERROR: Failed to allocate LVGL display buffer!");
             return;
         }
         
         // Setup buffer to use for display
-        lv_disp_draw_buf_init(&draw_buf, buf1, buf2, bufSize);
+        lv_disp_draw_buf_init(&draw_buf, buf1, nullptr, bufSize);
 
         // Setup & Initialize the display device driver
         static lv_disp_drv_t disp_drv;

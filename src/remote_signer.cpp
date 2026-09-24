@@ -8,6 +8,8 @@
 #include "display.h"
 #include "wifi_manager.h"
 #include <Preferences.h>
+#include <time.h>
+#include <esp_sntp.h>
 #include "lvgl.h"
 
 // Import Nostr library components from lib/ folder
@@ -71,11 +73,8 @@ namespace RemoteSigner
     static size_t ws_fragment_received_size = 0;
     static unsigned long ws_fragment_start_time = 0;
 
-    // NTP time synchronization
-    static WiFiUDP ntpUDP;
-    static NTPClient timeClient(ntpUDP, "pool.ntp.org", 0, 60000);
-    static unsigned long unixTimestamp = 0;
-    static unsigned long lastTimeUpdate = 0;
+    // SNTP runs in the network stack, never waiting for a reply on the UI task.
+    static bool timeSyncStarted = false;
 
     // Status callback
     static signer_status_callback_t status_callback = nullptr;
@@ -98,9 +97,6 @@ namespace RemoteSigner
         // Generate initial secret key
         refreshSecretKey();
 
-        // Initialize time client
-        timeClient.begin();
-
         signer_initialized = true;
         Serial.println("RemoteSigner::init() - Remote Signer module initialized");
     }
@@ -110,6 +106,10 @@ namespace RemoteSigner
         Serial.println("RemoteSigner::cleanup() - Cleaning up Remote Signer module");
 
         disconnect();
+        if (timeSyncStarted) {
+            sntp_stop();
+            timeSyncStarted = false;
+        }
         signer_initialized = false;
 
         Serial.println("RemoteSigner::cleanup() - Remote Signer module cleaned up");
@@ -411,6 +411,12 @@ namespace RemoteSigner
 
     void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext)
     {
+        // Do not emit relay events dated at the Unix epoch before initial sync.
+        // The caller can retry once the asynchronous clock has synchronized.
+        if (getUnixTimestamp() == 0) {
+            UI::showErrorToast("Waiting for time sync; retry request");
+            return;
+        }
         String decryptedMessage = ciphertext.indexOf("?iv=") >= 0
             ? nostr::decryptNip04Ciphertext(ciphertext, devicePrivateKeyHex, requestingPubKey)
             : executeDecryptMessageNip44(ciphertext, devicePrivateKeyHex, requestingPubKey);
@@ -571,7 +577,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -607,7 +613,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -631,7 +637,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -658,7 +664,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip04");
 
@@ -685,7 +691,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip04");
 
@@ -713,7 +719,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -741,7 +747,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             requestingPubKey,
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -807,7 +813,7 @@ namespace RemoteSigner
             devicePublicKeyHex.c_str(),
             clientPubKey.c_str(),
             24133,
-            unixTimestamp,
+            getUnixTimestamp(),
             responseMsg,
             "nip44");
 
@@ -977,13 +983,12 @@ namespace RemoteSigner
         // Only update time and process WebSocket if WiFi is connected
         if (WiFiManager::isConnected())
         {
-            // Update time only every 30 seconds
             unsigned long now = millis();
-            if (lastTimeUpdate == 0 || now - lastTimeUpdate >= 30000)
+            if (!timeSyncStarted)
             {
-                timeClient.update();
-                unixTimestamp = timeClient.getEpochTime();
-                lastTimeUpdate = now;
+                configTime(0, 0, "pool.ntp.org");
+                sntp_set_sync_interval(60000);
+                timeSyncStarted = true;
             }
 
             // Process WebSocket events
@@ -1091,7 +1096,10 @@ namespace RemoteSigner
 
     unsigned long getUnixTimestamp()
     {
-        return unixTimestamp;
+        // Read the running system clock instead of a snapshot up to 30s old.
+        const time_t now = time(nullptr);
+        // 2020-01-01 distinguishes a usable clock from boot-time epoch zero.
+        return now >= 1577836800 ? static_cast<unsigned long>(now) : 0;
     }
 
     void setStatusCallback(signer_status_callback_t callback)
