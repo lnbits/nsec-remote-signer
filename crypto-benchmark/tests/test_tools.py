@@ -37,7 +37,7 @@ class VerificationTests(unittest.TestCase):
                 self.assertEqual(rows[name]['median_us'],'')
 
 class FlashSafetyTests(unittest.TestCase):
-    def simulate(self,invalid_crc=False,oversize=False,invalid_table=False):
+    def simulate(self,invalid_crc=False,oversize=False,invalid_table=False,baud=921600):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             # Real board partition table, which contains no key/settings contents.
@@ -50,10 +50,12 @@ class FlashSafetyTests(unittest.TestCase):
             struct.pack_into('<II',ota,24,2,0 if invalid_crc else zlib.crc32(ota[:4],0xffffffff))
             (root/'ota.bin').write_bytes(ota)
             image=root/'image.bin';image.write_bytes(b'\xe9'+b'\x00'*(0x200001 if oversize else 4095))
+            (root/'baud.txt').write_text(str(baud))
             fake=root/'fake_esptool.py'
             fake.write_text('''import pathlib,sys,json
 r=pathlib.Path(__file__).parent
 a=sys.argv[1:]
+assert a[a.index("--baud")+1] == (r/"baud.txt").read_text(), "wrong upload speed"
 if "read_flash" in a:
  i=a.index("read_flash");address=int(a[i+1],0)
  assert address in (0x8000,0xe000), "must never read NVS"
@@ -63,7 +65,7 @@ elif "write_flash" in a:
  (r/"write.json").write_text(json.dumps(a[i+1:]))
 else:raise RuntimeError("Unexpected operation")
 ''')
-            result=subprocess.run([sys.executable,str(ROOT/'scripts/flash_app.py'),str(image),'--esptool',str(fake)],capture_output=True,text=True)
+            result=subprocess.run([sys.executable,str(ROOT/'scripts/flash_app.py'),str(image),'--esptool',str(fake)]+(['--baud',str(baud)] if baud!=921600 else []),capture_output=True,text=True)
             wrote=(root/'write.json').exists()
             if invalid_crc or oversize or invalid_table:
                 self.assertNotEqual(result.returncode,0)
@@ -73,6 +75,7 @@ else:raise RuntimeError("Unexpected operation")
                 self.assertEqual(json.loads((root/'write.json').read_text()),['0x10000',str(image)])
 
     def test_only_selected_app_is_written(self):self.simulate()
+    def test_configured_baud_is_used_for_all_flash_operations(self):self.simulate(baud=115200)
     def test_invalid_partition_checksum_refuses_write(self):self.simulate(invalid_table=True)
     def test_invalid_ota_crc_refuses_write(self):self.simulate(invalid_crc=True)
     def test_oversized_image_refuses_write(self):self.simulate(oversize=True)

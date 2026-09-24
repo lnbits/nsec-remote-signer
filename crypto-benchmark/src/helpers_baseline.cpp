@@ -1,1 +1,1 @@
-#include "../../lib/nostr/nip44/helpers.cpp"
+#include "../baseline/nostr/nip44/helpers.cpp"

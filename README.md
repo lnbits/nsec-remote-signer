@@ -32,6 +32,15 @@ This is a hardware-based Nostr remote signer built for the Guition JC3248W535 3.
 
 ### Building and Flashing
 
+The project pins Espressif32 6.12.0 / Arduino ESP32 2.0.17. The display
+library is not compatible with the changed SPI API in Arduino 3.3.11.
+Use the checked-in configuration for both terminal and editor builds.
+
+Upload writes only the currently selected application slot after validating
+the installed partition table and image size. It preserves settings, boot
+metadata and data partitions. A board with no valid OTA layout needs separate
+initial provisioning; this uploader refuses to guess a layout.
+
 ```bash
 # Clone the repository
 git clone <repository-url>

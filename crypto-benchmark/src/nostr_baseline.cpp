@@ -1,5 +1,5 @@
-#include "../../lib/nostr/nostr.h"
-#include "../../lib/nostr/nip44/nip44.h"
+#include "../baseline/nostr/nostr.h"
+#include "../baseline/nostr/nip44/nip44.h"
 #include <vector>
 // Instrument only explicit malloc/free calls in this translation unit.
 // Reclaim its known leaked per-operation buffers AFTER timing and verification.
@@ -39,7 +39,7 @@ static BenchmarkSerial benchmarkSerial;
 #define Serial benchmarkSerial
 #define malloc trackedMalloc
 #define free trackedFree
-#include "../../lib/nostr/nostr.cpp"
+#include "../baseline/nostr/nostr.cpp"
 #undef malloc
 #undef free
 #undef Serial

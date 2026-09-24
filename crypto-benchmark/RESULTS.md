@@ -1,5 +1,8 @@
 # On-device crypto benchmark results
 
+This is the historical pre-integration comparison. Production changes and their
+validation are documented in [PERFORMANCE.md](../PERFORMANCE.md).
+
 Measured on the attached ESP32-S3 Guition board at 240 MHz, with 8 MiB PSRAM. Three fresh boots; each of 67 cases has a first call, five warmups, and 100 measured operations. The comparisons below use medians pooled across the 300 measured operations per case.
 
 An initial third-pass capture lost two serial sample records. An additional complete boot replaced that pass. The rejected capture is retained in `results/rejected-pass-3/`; all figures below use three complete passes.

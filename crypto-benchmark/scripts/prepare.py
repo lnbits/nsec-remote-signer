@@ -37,7 +37,8 @@ manifest={
     'platform':'espressif32@6.12.0', 'uBitcoin_revision':revision,
     'compiler':'xtensa-esp32s3 GCC 8.4.0+2021r2-patch5',
     'framework':json.loads((installed/'packages/framework-arduinoespressif32/package.json').read_text())['version'],
-    'baseline_sources':{**{'lib/nostr/'+k:v for k,v in hashes(repo/'lib/nostr').items()},**{'lib/aes/'+k:v for k,v in hashes(repo/'lib/aes').items()}},
+    'baseline_origin':(project/'baseline/README.md').read_text().splitlines()[0],
+    'baseline_sources':{**{'lib/nostr/'+k:v for k,v in hashes(project/'baseline/nostr').items()},**{'lib/aes/'+k:v for k,v in hashes(project/'baseline/aes').items()}},
     'dependency_sources':{name:hashes(path) for name,path in [('uBitcoin',ubtc),('ArduinoJson',libs/'ArduinoJson'),('gmp-ino',libs/'gmp-ino')]},
     'board_sha256':hashlib.sha256((repo/'boards/esp32-s3-n16r8v.json').read_bytes()).hexdigest(),
 }
@@ -54,7 +55,8 @@ for name in ['ecdsa','pyserial']:
     try: manifest['host_validation'][name]=importlib.metadata.version(name)
     except importlib.metadata.PackageNotFoundError: manifest['host_validation'][name]='not installed in this Python environment'
 manifest['host_validation']['python']=__import__('sys').version.split()[0]
-(project/'results/build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+(project/'.local').mkdir(exist_ok=True)
+(project/'.local/build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 # An override, not an edit to the signer's tracked configuration.
 (project/'.local').mkdir(exist_ok=True)
 (project/'.local/signer.ini').write_text('[platformio]\nextra_configs = '+str(repo/'platformio.ini')+'\n[env:esp32-s3-n16r8v]\nplatform = espressif32@6.12.0\n')

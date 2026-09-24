@@ -1,3 +1,4 @@
+#include "crypto_cache.h"
 #include "remote_signer.h"
 #include "settings.h"
 #include "ui.h"
@@ -117,6 +118,7 @@ namespace RemoteSigner
 
     void loadConfigFromPreferences()
     {
+        nostr::crypto::clearCaches();
         Preferences prefs;
         prefs.begin("signer", true); // Read-only
 
@@ -273,6 +275,7 @@ namespace RemoteSigner
 
     void disconnect()
     {
+        nostr::crypto::clearCaches();
         Serial.println("RemoteSigner::disconnect() - Disconnecting from relay");
         Serial.println("Connection was active for: " + String((millis() - last_connection_attempt) / 1000) + "s");
 
@@ -293,6 +296,7 @@ namespace RemoteSigner
         switch (type)
         {
         case WStype_DISCONNECTED:
+            nostr::crypto::clearCaches();
             Serial.println("RemoteSigner::websocketEvent() - WebSocket Disconnected");
             connection_in_progress = false;
 
@@ -982,6 +986,7 @@ namespace RemoteSigner
 
     void clearAllAuthorizedClients()
     {
+        nostr::crypto::clearCaches();
         authorizedClients = "";
         saveConfigToPreferences();
         Serial.println("RemoteSigner::clearAllAuthorizedClients() - All authorized clients cleared");
@@ -990,6 +995,7 @@ namespace RemoteSigner
     unsigned long wsLoopCounter = 0;
     void processLoop()
     {
+        nostr::crypto::expireCaches();
         if (!signer_initialized || WiFiManager::isBackgroundOperationsPaused())
         {
             return;
@@ -1180,6 +1186,7 @@ namespace RemoteSigner
     // New keypair management functions
     void generateDeviceKeypair()
     {
+        nostr::crypto::clearCaches();
         // Generate random 32-byte private key
         devicePrivateKeyHex = "";
         for (int i = 0; i < 64; i++)
@@ -1211,6 +1218,7 @@ namespace RemoteSigner
     String getUserPrivateKey() { return userPrivateKeyHex; }
     void setUserPrivateKey(const String &privKeyHex)
     {
+        nostr::crypto::clearCaches();
         userPrivateKeyHex = privKeyHex;
         // Derive public key automatically
         if (privKeyHex.length() == 64)

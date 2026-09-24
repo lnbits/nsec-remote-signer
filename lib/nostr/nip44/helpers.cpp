@@ -1,6 +1,7 @@
 #pragma once
 
 #include "helpers.h"
+#include "../crypto_cache.h"
 #include <Arduino.h>
 #include <Bitcoin.h>
 #include <gmp-ino.h>
@@ -37,24 +38,11 @@ String getTokenAtPosition(String str, String separator, int position) {
 }
 
 String generateSharedSecret(String privateKeyHex, String publicKeyHex) {
-  // Reconstruct full public key if only X-coordinate is provided
-  if (publicKeyHex.length() == 64) {
-    publicKeyHex = reconstructPublicKey(publicKeyHex);
-  }
-
-  int byteSize =  32;
-  byte privateKeyBytes[byteSize];
-  fromHex(privateKeyHex, privateKeyBytes, byteSize);
-  PrivateKey privateKey(privateKeyBytes);
-
-  byte sharedSecret[32];
-
-  byte publicKeyBin[64];
-  fromHex(publicKeyHex, publicKeyBin, 64);
-  PublicKey otherPublicKey(publicKeyBin, true);
-  privateKey.ecdh(otherPublicKey, sharedSecret, false);
-
-  return toHex(sharedSecret, sizeof(sharedSecret));
+    uint8_t secret[32];
+    if (!nostr::crypto::sharedSecret(privateKeyHex, publicKeyHex, secret)) return "";
+    String result = toHex(secret, sizeof(secret));
+    nostr::crypto::wipe(secret, sizeof(secret));
+    return result;
 }
 
 String reconstructPublicKey(const String &xHex) {

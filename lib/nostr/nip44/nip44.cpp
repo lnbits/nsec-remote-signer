@@ -8,6 +8,9 @@
 #include <mbedtls/md.h>
 #include <vector>
 
+// Avoid constructing disabled trace messages on every crypto operation.
+#define logInfo(...) ((void)0)
+
 // NIP-44 encryption/decryption implementation
 
 // NIP-44 constant salt
@@ -479,7 +482,7 @@ String executeEncryptMessageNip44(String data, String privateKeyHex, String thir
     
     // Get the content as everything after the first space
     String content = data;
-    content.trim();
+    // Plaintext whitespace is part of the message.
     
     String encryptedMessage = encryptMessageNip44(content, sharedSecretHex);
     
@@ -498,7 +501,7 @@ String executeEncryptMessageNip44(String data, String privateKeyHex, String thir
 String executeDecryptMessageNip44(String data, String privateKeyHex, String thirdPartyPublicKeyHex) {
     logInfo("Full command data length: " + String(data.length()));
     
-    if (data == "") "";
+    if (data == "") return "";
     
     // Get the shared secret as the 3rd party public key
     logInfo("Public key length: " + String(thirdPartyPublicKeyHex.length()));

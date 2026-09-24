@@ -12,12 +12,13 @@ import zlib
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('image',type=Path)
 p.add_argument('--port',default='/dev/cu.usbmodem1101')
+p.add_argument('--baud',type=int,default=921600)
 p.add_argument('--esptool',type=Path,default=Path.home()/'.platformio/packages/tool-esptoolpy/esptool.py')
 a=p.parse_args()
 if not a.image.is_file():raise SystemExit('Firmware image does not exist')
 with a.image.open('rb') as firmware:
     if firmware.read(1)!=b'\xe9':raise SystemExit('Not an ESP application image')
-base=[sys.executable,str(a.esptool),'--chip','esp32s3','--port',a.port,'--baud','921600']
+base=[sys.executable,str(a.esptool),'--chip','esp32s3','--port',a.port,'--baud',str(a.baud)]
 def run(*args):subprocess.run([*base,*map(str,args)],check=True)
 with tempfile.TemporaryDirectory(prefix='crypto-partitions-') as temp:
     table=Path(temp)/'partitions.bin'

@@ -1,8 +1,8 @@
 # ESP32-S3 crypto benchmark
 
 An isolated firmware target for the Guition JC3248W535. It compiles the signer's
-current `lib/nostr` and `lib/aes` implementation directly, without its UI, display,
-WiFi, relay, Preferences, or settings modules. Production sources are unchanged. Arduino's automatic NVS initialization is
+pre-optimization crypto sources preserved in `baseline/` directly, without its UI, display,
+WiFi, relay, Preferences, or settings modules. The `regression` target instead compiles the current production crypto directly. Arduino's automatic NVS initialization is
 linker-wrapped out, including its erase-on-initialization-error recovery path.
 This prevents the benchmark startup from initializing or repairing key/settings storage.
 
@@ -43,13 +43,15 @@ resolve the signer dependencies using the pinned Git revision instead of moving
 cache directory name. Do not silently substitute a newer library for a baseline.
 
 `BENCH_PIO_CORE`, `PIO_BIN`, and `PIO_INSTALLED_CORE` override local tool locations.
-`results/build-manifest.json` records source/dependency hashes and build versions.
+`results/build-manifest.json` preserves the original measurement manifest. New builds
+record source/dependency hashes and build versions in `.local/build-manifest.json`.
 
 ## Flash without replacing the partition table
 
 The connected device's actual partitions differ from the board's default build
-layout. **Do not use a normal PlatformIO upload for this experiment**: it would
-also write a partition table and boot metadata.
+layout. **Do not use the benchmark project's default PlatformIO upload**: it
+would also write a partition table and boot metadata. The root signer project's
+Upload command is now configured to use the application-only helper automatically.
 
 ```sh
 ~/.platformio/penv/bin/python crypto-benchmark/scripts/flash_app.py \
@@ -133,7 +135,7 @@ are prepared outside timing. CPU frequency is 240 MHz; WiFi and display are off.
 - Encryption cases require exact plaintext round trips. Requests must decrypt to
   the exact signed response. This is equivalence/correctness checking for the
   existing implementation, not full NIP protocol conformance certification.
-- Existing NIP-04 functions leak two explicitly allocated temporary buffers per
+- The frozen baseline NIP-04 functions leak two explicitly allocated temporary buffers per
   encryption. A benchmark-only wrapper records those allocations and frees them
   **after timing and validation**, preventing repeated tests from exhausting RAM.
   Recording allocations adds small harness overhead. Production behavior is not
@@ -193,3 +195,23 @@ existing 2 MiB app slot.
 These cover independent signature verification, rejection of invalid/incomplete
 measurement groups, selected-slot-only flashing, invalid partition checksums/OTA CRCs, and oversized
 images. Flash tests use a simulated tool and do not touch hardware.
+
+## Production regression target
+
+The production improvements and validation are described in
+[PERFORMANCE.md](../PERFORMANCE.md). This target uses only public synthetic keys
+(scalars 1 and 2); it does not include the local key fixture or access NVS.
+
+```sh
+crypto-benchmark/scripts/pio.sh run -d crypto-benchmark -e regression
+~/.platformio/penv/bin/python crypto-benchmark/scripts/flash_app.py \
+  crypto-benchmark/.pio/build/regression/firmware.bin
+~/.platformio/penv/bin/python crypto-benchmark/scripts/regression.py
+```
+
+The runner records checks and independently verifies all event signatures. Cache
+expiry uses a controlled clock so five-minute expiry and clock wraparound can be
+tested immediately. Measured operation timing still uses the real microsecond clock.
+Restore the benchmark using the app-only flash command above, or the signer using
+the restore instructions. The original measurements in `results/` are historical;
+new production regression results are in `results/production-regression.log`.
