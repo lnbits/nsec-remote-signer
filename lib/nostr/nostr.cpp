@@ -1,4 +1,5 @@
 #include "nostr.h"
+#include "json_writer.h"
 #include "bounded_json.h"
 #include "nip44/nip44.h"
 #include "crypto_cache.h"
@@ -206,19 +207,10 @@ namespace nostr
     String getNote(char const *privateKeyHex, char const *pubKeyHex, unsigned long timestamp, String &content, uint16_t kind, String tags)
     {
         _startTimer("getNote");
-        // convert
-        // log timestamp
-        NOSTR_TRACE("timestamp is: ", String(timestamp));
-        // escape any double quotes in content
-        content.replace("\"", "\\\"");
-        // replace new lines with \n
-        content.replace("\n", "\\n");
-        // replace carriage returns with \r
-        content.replace("\r", "\\r");
-        // replace tabs with \t
-        content.replace("\t", "\\t");
-        String message = "[0,\"" + String(pubKeyHex) + "\"," + String(timestamp) + "," + String(kind) + "," + tags + ",\"" + content + "\"]";
-        NOSTR_TRACE("message is: ", message);
+        StaticJsonDocument<512> doc;
+        canonicalEvent(doc, pubKeyHex, timestamp, kind, tags.c_str(), JsonString(content.c_str(), content.length()));
+        String message = writeJson(doc);
+        if (message.isEmpty()) return "";
 
         // sha256 of message converted to hex, assign to msghash
         byte hash[64] = {0}; // hash
@@ -239,11 +231,15 @@ namespace nostr
         String signatureHex = String(signature);
         NOSTR_TRACE("Schnorr sig is: ", signatureHex);
 
-        String serialisedDataString = "{\"id\":\"" + msgHash + "\",\"pubkey\":\"" + String(pubKeyHex) + "\",\"created_at\":" + String(timestamp) + ",\"kind\":" + String(kind) + ",\"tags\":" + tags + ",\"content\":\"" + content + "\",\"sig\":\"" + signatureHex + "\"}";
-        NOSTR_TRACE("serialisedEventDataString is: ", String(serialisedDataString));
-
-        // Print the JSON to the serial monitor
-        NOSTR_TRACE("Event JSON", serialisedDataString);
+        doc.clear();
+        doc["id"] = msgHash.c_str();
+        doc["pubkey"] = pubKeyHex;
+        doc["created_at"] = timestamp;
+        doc["kind"] = kind;
+        doc["tags"] = serialized(tags.c_str());
+        doc["content"] = JsonString(content.c_str(), content.length());
+        doc["sig"] = signatureHex.c_str();
+        String serialisedDataString = writeJson(doc);
         return serialisedDataString;
     }
 
@@ -293,7 +289,7 @@ namespace nostr
      * @param content
      * @return String
      */
-    String getCipherText(const char *privateKeyHex, const char *recipientPubKeyHex, String &content)
+    String getCipherText(const char *privateKeyHex, const char *recipientPubKeyHex, const String &content)
     {
         byte secret[32], iv[16];
         if (!crypto::sharedSecret(String(privateKeyHex), String(recipientPubKeyHex), secret)) return "";
@@ -350,7 +346,7 @@ namespace nostr
      * @param type "nip44" or "nip04"
      * @return String
      */
-    String getEncryptedDm(char const *privateKeyHex, char const *pubKeyHex, char const *recipientPubKeyHex, uint16_t kind, unsigned long timestamp, String content, String type)
+    String getEncryptedDm(char const *privateKeyHex, char const *pubKeyHex, char const *recipientPubKeyHex, uint16_t kind, unsigned long timestamp, const String& content, const String& type)
     {
         String encryptedMessageBase64 = "";
         if (type == "nip44") {

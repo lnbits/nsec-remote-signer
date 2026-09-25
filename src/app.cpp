@@ -184,9 +184,9 @@ namespace App
         }
         else
         {
-            // WiFi disconnected - notify Remote Signer module
-            Serial.println("WiFi disconnected, disconnecting from relay...");
-            RemoteSigner::disconnect();
+            // A temporary network outage is not an intentional signer shutdown.
+            Serial.println("WiFi disconnected; pausing relay until network returns");
+            RemoteSigner::pauseForNetworkLoss();
         }
 
         fireEvent("wifi_status", connected ? "connected" : "disconnected");

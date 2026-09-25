@@ -54,7 +54,6 @@ namespace UI {
     // Signed events management
     struct SignedEvent {
         String eventKind;
-        String content;
         String timestamp;
     };
     

@@ -32,6 +32,7 @@ namespace UI {
     static lv_obj_t* main_wifi_status_label = NULL;
     
     // Signed events list
+    static constexpr size_t MAX_SIGNED_EVENTS = 20;
     static std::vector<SignedEvent> signed_events;
     static lv_obj_t* signed_events_list = NULL;
     
@@ -61,6 +62,7 @@ namespace UI {
     void init() {
         // UI is initialized through Display::init()
         // This function can be used for additional UI setup
+        signed_events.reserve(MAX_SIGNED_EVENTS);
         current_screen = SCREEN_SIGNER_STATUS;
         loadScreen(SCREEN_SIGNER_STATUS);
     }
@@ -1109,33 +1111,21 @@ namespace UI {
     }
     
     void addSignedEvent(const String& eventKind, const String& content, const String& timestamp) {
-        // Add to the vector
-        SignedEvent event;
-        event.eventKind = eventKind;
-        event.content = content;
-        event.timestamp = timestamp;
-        // push event to the top of the vector
-        signed_events.insert(signed_events.begin(), event);
-                
-        // Update the list if it exists and is valid
+        bool wasEmpty = signed_events.empty();
+        if (signed_events.size() == MAX_SIGNED_EVENTS) signed_events.pop_back();
+        signed_events.insert(signed_events.begin(), SignedEvent{eventKind, timestamp});
         if (signed_events_list && lv_obj_is_valid(signed_events_list)) {
-            // Clear the list first
-            lv_obj_clean(signed_events_list);
-            // reverse iterate through signed_events to show latest at top
-            std::vector<SignedEvent> signed_events_copy = signed_events;
-            std::reverse(signed_events_copy.begin(), signed_events_copy.end());
-            
-            // Add all events back
-            for (const auto& evt : signed_events) {
-                String item_text = evt.timestamp + " - " + getReadableEventKind(evt.eventKind);
-                lv_obj_t* btn = lv_list_add_btn(signed_events_list, LV_SYMBOL_OK, item_text.c_str());
-                    lv_obj_set_style_bg_color(btn, lv_color_hex(0x000000), LV_PART_MAIN);
-                lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, LV_PART_MAIN);
-            lv_obj_set_style_text_color(btn, lv_color_hex(Colors::SUCCESS), LV_PART_MAIN);
-                lv_obj_clear_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-            }
+            if (wasEmpty) lv_obj_clean(signed_events_list);
+            if (lv_obj_get_child_cnt(signed_events_list) == MAX_SIGNED_EVENTS)
+                lv_obj_del(lv_obj_get_child(signed_events_list, -1));
+            String text = timestamp + " - " + getReadableEventKind(eventKind);
+            lv_obj_t* row = lv_list_add_btn(signed_events_list, LV_SYMBOL_OK, text.c_str());
+            lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, LV_PART_MAIN);
+            lv_obj_set_style_text_color(row, lv_color_hex(Colors::SUCCESS), LV_PART_MAIN);
+            lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_move_to_index(row, 0);
         }
-        
+
         Serial.println("Added signed event to list: Kind " + eventKind + " at " + timestamp);
     }
     

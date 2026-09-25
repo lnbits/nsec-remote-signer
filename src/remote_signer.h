@@ -13,6 +13,7 @@ namespace RemoteSigner {
     // Connection management
     void connectToRelay();
     void disconnect();
+    void pauseForNetworkLoss();
     bool isInitialized();
     bool isConnected();
     
@@ -41,11 +42,6 @@ namespace RemoteSigner {
     int getAuthorizedClientCount();
     void removeOldestClient();
     void removeHalfClients();
-    
-    // WebSocket event handling
-    void websocketEvent(WStype_t type, uint8_t* payload, size_t length);
-    void handleWebsocketMessage(void* arg, uint8_t* data, size_t len);
-    void resetWebsocketFragmentState();
     
     // NIP-46 protocol handlers
     void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext);
@@ -77,15 +73,10 @@ namespace RemoteSigner {
     
     // Connection monitoring
     void processLoop();
-    void sendPing();
     void updateConnectionStatus();
     
     // Time synchronization
     unsigned long getUnixTimestamp();
-    
-    // Fragment handling
-    bool isFragmentInProgress();
-    void handleFragment(uint8_t* payload, size_t length, bool isBinary, bool isLast);
     
     // Status callbacks
     typedef void (*signer_status_callback_t)(bool connected, const String& status);

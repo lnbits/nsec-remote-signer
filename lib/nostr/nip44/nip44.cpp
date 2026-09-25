@@ -1,6 +1,7 @@
 #include "chacha20.h"
 #include "helpers.h"
 #include "nip44.h"
+#include <ctype.h>
 
 #include <gmp-ino.h>
 #include <bootloader_random.h>
@@ -328,11 +329,11 @@ String encryptMessageNip44(const String &plaintext, const String &sharedSecretHe
                  mac);
         
         // Construct final payload: version + nonce + ciphertext + mac
-        std::vector<uint8_t> payload;
-        payload.push_back(0x02);  // Version 2
-        payload.insert(payload.end(), nonce, nonce + 32);
-        payload.insert(payload.end(), ciphertext.begin(), ciphertext.end());
-        payload.insert(payload.end(), mac, mac + 32);
+        std::vector<uint8_t> payload(65 + ciphertext.size());
+        payload[0] = 0x02;
+        memcpy(payload.data() + 1, nonce, 32);
+        memcpy(payload.data() + 33, ciphertext.data(), ciphertext.size());
+        memcpy(payload.data() + 33 + ciphertext.size(), mac, 32);
         
         // Base64 encode
         return base64_encode(payload.data(), payload.size());
@@ -420,15 +421,6 @@ String decryptMessageNip44(const String &payload, const String &sharedSecretHex)
                  nonce, 32,
                  calculated_mac);
         
-        // Log MAC comparison
-        String calcMacHex;
-        for(size_t i = 0; i < 16; i++) {
-            char hex[3];
-            snprintf(hex, sizeof(hex), "%02x", calculated_mac[i]);
-            calcMacHex += hex;
-        }
-        logInfo("First bytes of calculated MAC: " + calcMacHex);
-        
         if (memcmp(calculated_mac, mac, 32) != 0) {
             logInfo("Decrypt failed: MAC verification failed");
             return "";
@@ -467,7 +459,7 @@ void hmac_sha256(const uint8_t* key, size_t key_len,
     mbedtls_md_free(&ctx);
 } 
 
-String executeEncryptMessageNip44(String data, String privateKeyHex, String thirdPartyPublicKeyHex) {
+String executeEncryptMessageNip44(const String& data, const String& privateKeyHex, String thirdPartyPublicKeyHex) {
     if (data == "") return "";
     
     thirdPartyPublicKeyHex.trim();
@@ -481,7 +473,7 @@ String executeEncryptMessageNip44(String data, String privateKeyHex, String thir
     String sharedSecretHex = generateSharedSecret(privateKeyHex, thirdPartyPublicKeyHex);
     
     // Get the content as everything after the first space
-    String content = data;
+    const String& content = data;
     // Plaintext whitespace is part of the message.
     
     String encryptedMessage = encryptMessageNip44(content, sharedSecretHex);
@@ -498,7 +490,7 @@ String executeEncryptMessageNip44(String data, String privateKeyHex, String thir
     return encryptedMessage;
 }
 
-String executeDecryptMessageNip44(String data, String privateKeyHex, String thirdPartyPublicKeyHex) {
+String executeDecryptMessageNip44(const String& data, const String& privateKeyHex, String thirdPartyPublicKeyHex) {
     logInfo("Full command data length: " + String(data.length()));
     
     if (data == "") return "";
@@ -517,8 +509,13 @@ String executeDecryptMessageNip44(String data, String privateKeyHex, String thir
     String sharedSecretHex = generateSharedSecret(privateKeyHex, thirdPartyPublicKeyHex);
     
     // Get the encrypted content
-    String encryptedContent = data;
-    encryptedContent.trim();
+    String trimmed;
+    const String* input = &data;
+    if (isspace(static_cast<unsigned char>(data[0])) ||
+        isspace(static_cast<unsigned char>(data[data.length() - 1]))) {
+        trimmed = data; trimmed.trim(); input = &trimmed;
+    }
+    const String& encryptedContent = *input;
     
     logInfo("Encrypted content: " + encryptedContent);
     logInfo("Encrypted content length: " + String(encryptedContent.length()));

@@ -27,6 +27,8 @@ namespace WiFiManager {
         wifi_command_type_t type;
         char ssid[33];
         char password[65];
+        uint32_t revision;
+        bool recoveryAttempt;
     } wifi_command_t;
 
     // WiFi scan result structure

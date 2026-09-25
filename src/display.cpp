@@ -185,7 +185,8 @@ namespace Display {
         uint32_t h = lv_area_get_height(area);
 
         gfx->draw16bitRGBBitmap(area->x1, area->y1, (uint16_t *)color_p, w, h);
-        // Each LVGL chunk updates the canvas; send the complete frame only once.
+        // Compose all LVGL rectangles before transferring the complete canvas.
+        // Direct partial panel transfers produced corrupted output on this board.
         if (lv_disp_flush_is_last(disp)) gfx->flush();
 
         lv_disp_flush_ready(disp);

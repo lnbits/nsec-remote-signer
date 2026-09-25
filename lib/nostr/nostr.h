@@ -40,13 +40,13 @@ namespace nostr
 
     String encryptData(byte key[32], byte iv[16], String &msg);
 
-    String getCipherText(const char *privateKeyHex, const char *recipientPubKeyHex, String &content);
+    String getCipherText(const char *privateKeyHex, const char *recipientPubKeyHex, const String &content);
 
     String getSerialisedEncryptedDmObject(const char *pubKeyHex, const char *recipientPubKeyHex, uint16_t kind, String &msgHash, int timestamp, String &encryptedMessageWithIv, String &schnorrSig);
 
     String getSerialisedEncryptedDmArray(char const *pubKeyHex, char const *recipientPubKeyHex, uint16_t kind, int timestamp, String &encryptedMessageWithIv);
 
-    String getEncryptedDm(char const *privateKeyHex, char const *pubKeyHex, char const *recipientPubKeyHex, uint16_t kind, unsigned long timestamp, String content, String type);
+    String getEncryptedDm(char const *privateKeyHex, char const *pubKeyHex, char const *recipientPubKeyHex, uint16_t kind, unsigned long timestamp, const String& content, const String& type);
 
 
 }

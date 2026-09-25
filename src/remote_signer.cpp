@@ -4,7 +4,9 @@
 #include "remote_signer.h"
 #include "relay_state.h"
 #include "relay_protocol.h"
-#include "relay_socket.h"
+#include "relay_worker.h"
+#include "crypto_worker.h"
+#include <memory>
 #include "settings.h"
 #include "ui.h"
 #include "app.h"
@@ -35,8 +37,6 @@ namespace RemoteSigner
         const char *NIP44_DECRYPT = "nip44_decrypt";
     }
 
-    // WebSocket client
-    static RelaySocket webSocket;
 
     // Configuration
     static String relayUrl = "";
@@ -60,12 +60,8 @@ namespace RemoteSigner
 
     // Connection state
     static bool signer_initialized = false;
-    static Relay::Connection connection;
-    static Relay::Deliveries deliveries;
-    static Relay::Fragments fragments;
-    static const char* reconnectReason = nullptr;
-    static bool closingTransport = false;
-    static uint32_t sessionGeneration = 0;
+    static uint32_t identityGeneration = 0;
+    static uint32_t requestGeneration = 0; // Main-task request context, carried through async stages.
 
     // SNTP runs in the network stack, never waiting for a reply on the UI task.
     static bool timeSyncStarted = false;
@@ -76,7 +72,6 @@ namespace RemoteSigner
     static lv_obj_t *status_label = nullptr;
 
     // Memory allocation for JSON documents
-    static DynamicJsonDocument relayDoc(0);
     static DynamicJsonDocument eventDoc(0);
     static DynamicJsonDocument eventParamsDoc(0);
 
@@ -92,7 +87,8 @@ namespace RemoteSigner
         // Generate initial secret key
         refreshSecretKey();
 
-        signer_initialized = true;
+        signer_initialized = CryptoWorker::init() && RelayWorker::init();
+        if (!signer_initialized) UI::showErrorToast("Unable to start signer workers");
         Serial.println("RemoteSigner::init() - Remote Signer module initialized");
     }
 
@@ -112,7 +108,9 @@ namespace RemoteSigner
 
     void loadConfigFromPreferences()
     {
-        nostr::crypto::clearCaches();
+        CryptoWorker::invalidate();
+        ++identityGeneration;
+        RelayWorker::invalidate();
         Preferences prefs;
         prefs.begin("signer", true); // Read-only
 
@@ -145,7 +143,6 @@ namespace RemoteSigner
         }
 
         devicePrivateKeyHex = prefs.getString("dev_priv_key", "");
-        Serial.println("RemoteSigner: Loaded devicePrivateKeyHex: " + devicePrivateKeyHex);
 
         if (devicePrivateKeyHex.length() != 64)
         {
@@ -177,7 +174,6 @@ namespace RemoteSigner
                 int byteSize = 32;
                 byte privateKeyBytes[byteSize];
                 fromHex(devicePrivateKeyHex, privateKeyBytes, byteSize);
-                Serial.println("devicePrivateKeyHex loaded from prefs: " + devicePrivateKeyHex);
                 PrivateKey privKey(privateKeyBytes);
                 PublicKey pub = privKey.publicKey();
                 devicePublicKeyHex = pub.toString();
@@ -223,169 +219,37 @@ namespace RemoteSigner
         return "bunker://" + devicePublicKeyHex + "?relay=" + relayUrl + "&secret=" + secretKey;
     }
 
-    static void requestReconnect(const char* reason) {
-        if (connection.phase != Relay::Connection::Stopped && !closingTransport)
-            reconnectReason = reason;
-    }
-
-    static void closeSession() {
-        // Never called inside a WebSocket callback (its receive frame is live).
-        closingTransport = true;
-        webSocket.closeTransport();
-        closingTransport = false;
-        reconnectReason = nullptr;
-        ++sessionGeneration;
-        fragments.reset();
-        nostr::crypto::clearCaches();
-        bool signedResponsePending = false;
-        for (const auto& pending : deliveries.entries)
-            signedResponsePending |= pending.id[0] && pending.completion == Relay::Completion::SignedEvent;
-        if (deliveries.clear()) UI::showErrorToast("Response delivery unknown; connection lost");
-        if (signedResponsePending && signing_callback) signing_callback(false);
-    }
-
     void connectToRelay() {
-        if (!signer_initialized || relayUrl.isEmpty()) return;
-        connection.request(millis()); // Repeated notifications do not reset backoff.
-        displayConnectionStatus(isConnected());
+        if (signer_initialized && !relayUrl.isEmpty()) RelayWorker::connect(relayUrl, devicePublicKeyHex);
     }
-
+    void pauseForNetworkLoss() {
+        RelayWorker::setAvailable(false);
+        CryptoWorker::invalidate();
+        displayConnectionStatus(false);
+        if (status_callback) status_callback(false, "Waiting for WiFi");
+    }
     void disconnect() {
-        connection.stop(); // Explicit disconnect disables all future attempts.
-        closeSession();
+        RelayWorker::stop();
+        CryptoWorker::invalidate();
         displayConnectionStatus(false);
         if (status_callback) status_callback(false, "Disconnected");
     }
-
-    static bool sendResponse(String& wire, Relay::Completion completion = Relay::Completion::Response) {
-        // Extract just the event ID without allocating a second ciphertext copy.
-        char id[65];
-        int slot = Relay::outgoingId(wire.c_str(), wire.length(), id) && isConnected()
-            ? deliveries.add(id, millis(), completion) : -1;
-        if (slot < 0) {
-            UI::showErrorToast("Response not sent; retry request");
-            return false;
-        }
-        if (!webSocket.sendTXT(wire)) {
-            deliveries.remove(slot);
-            UI::showErrorToast("Response delivery unknown; send failed");
-            requestReconnect("Response send failed");
-            return false;
-        }
-        Serial.println("Response sent; awaiting relay acknowledgement");
-        return true;
+    static CryptoWorker::Job* newJob(CryptoWorker::Operation operation, const String& peer) {
+        auto* job = new (std::nothrow) CryptoWorker::Job;
+        if (!job) return nullptr;
+        job->operation = operation; job->peer = peer;
+        job->generation = requestGeneration ? requestGeneration : RelayWorker::generation(); job->identity = identityGeneration;
+        job->devicePrivate = devicePrivateKeyHex; job->devicePublic = devicePublicKeyHex;
+        job->userPrivate = userPrivateKeyHex; job->userPublic = userPublicKeyHex;
+        return job;
     }
-
-    void resetWebsocketFragmentState() { fragments.reset(); }
-    bool isFragmentInProgress() { return fragments.active; }
-    void handleFragment(uint8_t* payload, size_t length, bool isBinary, bool isLast) {
-        if (isBinary || !fragments.append(payload, length, millis())) {
-            fragments.reset();
-            requestReconnect("Invalid or oversized fragmented message");
-            return;
-        }
-        if (isLast) {
-            handleWebsocketMessage(nullptr, const_cast<uint8_t*>(fragments.data()), fragments.size);
-            fragments.reset();
+    static void submitJob(CryptoWorker::Job* job) {
+        if (!job || job->generation != RelayWorker::generation() || !isConnected() || !CryptoWorker::submit(job)) {
+            delete job;
+            UI::showErrorToast("Signer busy; retry request");
         }
     }
-
-    void websocketEvent(WStype_t type, uint8_t *payload, size_t length) {
-        if (closingTransport || connection.phase == Relay::Connection::Stopped) return;
-        switch (type) {
-        case WStype_DISCONNECTED:
-            requestReconnect("Connection lost");
-            break;
-        case WStype_CONNECTED: {
-            connection.connected(millis());
-            String subscription = "[\"REQ\",\"signer\",{\"kinds\":[24133],\"#p\":[\"" + devicePublicKeyHex + "\"],\"limit\":0}]";
-            if (devicePublicKeyHex.isEmpty() || !webSocket.sendTXT(subscription)) {
-                requestReconnect("Subscription send failed");
-                break;
-            }
-            displayConnectionStatus(true);
-            if (status_callback) status_callback(true, "Connected");
-            break;
-        }
-        case WStype_TEXT:
-            if (fragments.active) requestReconnect("Overlapping fragmented messages");
-            else handleWebsocketMessage(nullptr, payload, length);
-            break;
-        case WStype_FRAGMENT_TEXT_START:
-            if (!fragments.start(millis())) requestReconnect("Overlapping fragmented messages");
-            else handleFragment(payload, length, false, false);
-            break;
-        case WStype_FRAGMENT:
-        case WStype_FRAGMENT_FIN:
-            handleFragment(payload, length, false, type == WStype_FRAGMENT_FIN);
-            break;
-        case WStype_BIN:
-        case WStype_FRAGMENT_BIN_START:
-            requestReconnect("Unsupported binary relay message");
-            break;
-        case WStype_PONG:
-            if (length == sizeof(uint32_t)) {
-                uint32_t token;
-                memcpy(&token, payload, sizeof(token));
-                connection.pong(token);
-            }
-            break;
-        case WStype_PING:
-            // The library replies automatically. A server ping is not our pong.
-            break;
-        case WStype_ERROR:
-            requestReconnect("WebSocket error");
-            break;
-        default: break;
-        }
-    }
-
-    void handleWebsocketMessage(void *arg, uint8_t *data, size_t len) {
-        if (reconnectReason) return;
-        if (nostr::json::parse(relayDoc, reinterpret_cast<const char*>(data), len,
-                nostr::json::MAX_ENVELOPE_BYTES, nostr::json::MAX_ENVELOPE_CAPACITY)) return;
-        if (!relayDoc.is<JsonArray>() || !relayDoc[0].is<const char*>()) return;
-        JsonString type = relayDoc[0].as<JsonString>();
-        if (type.size() != strlen(type.c_str())) return;
-        if (strcmp(type.c_str(), "OK") == 0) {
-            if (!Relay::acknowledgement(relayDoc)) return;
-            const char* id = relayDoc[1];
-            int slot = deliveries.find(id);
-            if (slot < 0) return; // Unsolicited, duplicate or late acknowledgement.
-            auto completion = deliveries.entries[slot].completion;
-            bool accepted = relayDoc[2];
-            deliveries.remove(slot);
-            if (!accepted) UI::showErrorToast("Relay rejected response; retry request");
-            else if (completion == Relay::Completion::Connect) {
-                UI::loadScreen(UI::SCREEN_SIGNER_STATUS);
-                UI::showSuccessToast("Client response accepted by relay");
-            }
-            if (completion == Relay::Completion::SignedEvent && signing_callback)
-                signing_callback(accepted);
-            Serial.println(accepted ? "Relay accepted response" : "Relay rejected response");
-            return;
-        }
-        if (strcmp(type.c_str(), "CLOSED") == 0) {
-            if (relayDoc.size() == 3 && relayDoc[1].is<const char*>() &&
-                relayDoc[1].as<JsonString>().size() == 6 &&
-                strcmp(relayDoc[1], "signer") == 0 && relayDoc[2].is<const char*>())
-                requestReconnect("Relay closed signer subscription");
-            return;
-        }
-        if (strcmp(type.c_str(), "NOTICE") == 0) {
-            Serial.println("Relay sent a notice"); // Do not print arbitrary relay payloads.
-            return;
-        }
-        if (!nostr::json::isSigningEnvelope(relayDoc)) return;
-        if (relayDoc[1].as<JsonString>().size() != 6 || strcmp(relayDoc[1], "signer") != 0) return;
-        if (deliveries.full()) {
-            UI::showErrorToast("Waiting for relay acknowledgements; retry request");
-            return;
-        }
-        String sender = relayDoc[2]["pubkey"].as<String>();
-        String ciphertext = relayDoc[2]["content"].as<String>();
-        handleSigningRequestEvent(sender, ciphertext);
-    }
+    static void handleDecryptedRequest(const String& requestingPubKey, const String& decryptedMessage);
 
     void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext)
     {
@@ -395,17 +259,12 @@ namespace RemoteSigner
             UI::showErrorToast("Waiting for time sync; retry request");
             return;
         }
-        String decryptedMessage = ciphertext.indexOf("?iv=") >= 0
-            ? nostr::decryptNip04Ciphertext(ciphertext, devicePrivateKeyHex, requestingPubKey)
-            : executeDecryptMessageNip44(ciphertext, devicePrivateKeyHex, requestingPubKey);
+        auto* job = newJob(CryptoWorker::Operation::DecryptRequest, requestingPubKey);
+        if (job) job->data = std::move(ciphertext);
+        submitJob(job);
+    }
 
-        if (decryptedMessage.length() == 0)
-        {
-            Serial.println("RemoteSigner::handleSigningRequestEvent() - Failed to decrypt message");
-            UI::showErrorToast("Message decryption failed");
-            return;
-        }
-
+    static void handleDecryptedRequest(const String& requestingPubKey, const String& decryptedMessage) {
         // Parse the decrypted JSON
         DeserializationError error = nostr::json::parse(eventDoc, decryptedMessage.c_str(), decryptedMessage.length(),
             nostr::json::MAX_REQUEST_BYTES, nostr::json::MAX_REQUEST_CAPACITY);
@@ -416,6 +275,10 @@ namespace RemoteSigner
             return;
         }
 
+        if (!eventDoc["method"].is<const char*>() || eventDoc["method"].as<JsonString>().size() > 32) {
+            UI::showErrorToast("Invalid request method");
+            return;
+        }
         String method = eventDoc["method"];
         Serial.println("RemoteSigner::handleSigningRequestEvent() - Method: " + method);
 
@@ -530,204 +393,39 @@ namespace RemoteSigner
         // Show signing modal
         // UI::showSigningModal();
 
-        // Sign the event using user's keypair (not device keypair)
-        String signedEvent = nostr::getNote(
-            userPrivateKeyHex.c_str(),
-            userPublicKeyHex.c_str(),
-            timestamp,
-            content,
-            kind,
-            tags);
-
-        // Escape quotes in the signed event for JSON response
-        signedEvent.replace("\\", "\\\\");
-        signedEvent.replace("\"", "\\\"");
-
-        // Create response
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + signedEvent + "\"}";
-
-        // Update modal to show broadcasting status
-        // UI::updateSigningModalText("Broadcasting");
-
-        // Encrypt and send response using device keypair for NIP-46 communication
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse, Relay::Completion::SignedEvent)) return;
-        Serial.println("RemoteSigner::handleSignEvent() - Event signed and response sent");
-
-        // Hide signing modal after 250ms delay as requested
-        // UI::hideSigningModalDelayed(250);
-
-        // Show notification on device screen
-        UI::showEventSignedNotification(String(kind), content);
-
-        // Signing is local; response acceptance is reported by the relay OK handler.
-    }
-
-    void handlePing(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        String requestId = doc["id"];
-
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
+        auto* job = newJob(CryptoWorker::Operation::Sign, requestingPubKey);
+        if (job) {
+            job->requestId = requestId; job->data = std::move(content); job->tags = std::move(tags);
+            job->timestamp = timestamp; job->kind = kind; job->completion = Relay::Completion::SignedEvent;
         }
-
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"pong\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handlePing() - Pong sent to: " + String(requestingPubKey));
+        submitJob(job);
     }
 
-    void handleGetPublicKey(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        String requestId = doc["id"];
-
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
+    static void submitReply(const String& id, const String& result, const String& peer,
+                            Relay::Completion completion = Relay::Completion::Response) {
+        auto* job = newJob(CryptoWorker::Operation::Reply, peer);
+        if (job) { job->requestId = id; job->data = result; job->completion = completion; }
+        submitJob(job);
+    }
+    void handlePing(DynamicJsonDocument& doc, const char* peer) {
+        if (isClientAuthorized(peer)) submitReply(doc["id"].as<String>(), "pong", peer);
+    }
+    void handleGetPublicKey(DynamicJsonDocument& doc, const char* peer) {
+        if (isClientAuthorized(peer)) submitReply(doc["id"].as<String>(), userPublicKeyHex, peer);
+    }
+    static void submitExchange(DynamicJsonDocument& doc, const char* peer, CryptoWorker::Operation op) {
+        if (!isClientAuthorized(peer)) return;
+        auto* job = newJob(op, peer);
+        if (job) {
+            job->requestId = doc["id"].as<String>(); job->target = doc["params"][0].as<String>();
+            job->data = doc["params"][1].as<String>();
         }
-
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + userPublicKeyHex + "\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handleGetPublicKey() - Public key sent to: " + String(requestingPubKey));
+        submitJob(job);
     }
-
-    void handleNip04Encrypt(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
-        }
-
-        String requestId = doc["id"];
-        String thirdPartyPubKey = doc["params"][0];
-        String plaintext = doc["params"][1];
-
-        String encryptedMessage = nostr::getCipherText(userPrivateKeyHex.c_str(), thirdPartyPubKey.c_str(), plaintext);
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + encryptedMessage + "\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip04");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handleNip04Encrypt() - NIP-04 encryption completed");
-    }
-
-    void handleNip04Decrypt(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
-        }
-
-        String requestId = doc["id"];
-        String thirdPartyPubKey = doc["params"][0];
-        String cipherText = doc["params"][1];
-
-        String decryptedMessage = nostr::decryptNip04Ciphertext(cipherText, userPrivateKeyHex, thirdPartyPubKey);
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + decryptedMessage + "\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip04");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handleNip04Decrypt() - NIP-04 decryption completed");
-    }
-
-    void handleNip44Encrypt(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
-        }
-
-        String requestId = doc["id"];
-        String thirdPartyPubKey = doc["params"][0];
-        String plaintext = doc["params"][1];
-
-        // Use NIP-44 encryption functions
-        String encryptedMessage = executeEncryptMessageNip44(plaintext, userPrivateKeyHex, thirdPartyPubKey);
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + encryptedMessage + "\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handleNip44Encrypt() - NIP-44 encryption completed");
-    }
-
-    void handleNip44Decrypt(DynamicJsonDocument &doc, const char *requestingPubKey)
-    {
-        if (!isClientAuthorized(requestingPubKey))
-        {
-            return;
-        }
-
-        String requestId = doc["id"];
-        String thirdPartyPubKey = doc["params"][0];
-        String cipherText = doc["params"][1];
-
-        // Use NIP-44 decryption functions
-        String decryptedMessage = executeDecryptMessageNip44(cipherText, userPrivateKeyHex, thirdPartyPubKey);
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"" + decryptedMessage + "\"}";
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            requestingPubKey,
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse)) return;
-        Serial.println("RemoteSigner::handleNip44Decrypt() - NIP-44 decryption completed");
-    }
+    void handleNip04Encrypt(DynamicJsonDocument& doc, const char* peer) { submitExchange(doc, peer, CryptoWorker::Operation::Nip04Encrypt); }
+    void handleNip04Decrypt(DynamicJsonDocument& doc, const char* peer) { submitExchange(doc, peer, CryptoWorker::Operation::Nip04Decrypt); }
+    void handleNip44Encrypt(DynamicJsonDocument& doc, const char* peer) { submitExchange(doc, peer, CryptoWorker::Operation::Nip44Encrypt); }
+    void handleNip44Decrypt(DynamicJsonDocument& doc, const char* peer) { submitExchange(doc, peer, CryptoWorker::Operation::Nip44Decrypt); }
 
     bool isClientAuthorized(const char *clientPubKey)
     {
@@ -776,25 +474,7 @@ namespace RemoteSigner
     static PendingAuthRequest pendingAuth;
 
     void sendConnectResponse(const String &requestId, const String &secret, const String &clientPubKey) {
-        // TODO: NDK doesnt support NIP46 responses with result containing the secret.
-        // So until NDK fixes this, respond with ack only.
-        // String responseMsg = secret.length() > 0 ? "{\"id\":\"" + requestId + "\",\"result\":\"" + secret + "\"}" : "{\"id\":\"" + requestId + "\",\"result\":\"ack\"}";
-        String responseMsg = "{\"id\":\"" + requestId + "\",\"result\":\"ack\"}";
-
-        Serial.println("RemoteSigner::sendConnectResponse() - Sending connect response");
-
-        String encryptedResponse = nostr::getEncryptedDm(
-            devicePrivateKeyHex.c_str(),
-            devicePublicKeyHex.c_str(),
-            clientPubKey.c_str(),
-            24133,
-            getUnixTimestamp(),
-            responseMsg,
-            "nip44");
-
-        if (!sendResponse(encryptedResponse, Relay::Completion::Connect)) return;
-        Serial.println("RemoteSigner::sendConnectResponse() - Response sent");
-        // Connection success is shown only after a positive relay acknowledgement.
+        submitReply(requestId, "ack", clientPubKey, Relay::Completion::Connect);
     }
 
     bool promptUserForAuthorization(const String &requestingNpub, const String &requestId, const String &secret)
@@ -806,7 +486,7 @@ namespace RemoteSigner
         pendingAuth.requestId = requestId;
         pendingAuth.secret = secret;
         pendingAuth.isActive = true;
-        pendingAuth.generation = sessionGeneration;
+        pendingAuth.generation = requestGeneration ? requestGeneration : RelayWorker::generation();
 
         // Show user confirmation dialog
         String truncatedPubkey = requestingNpub.substring(0, 16) + "...";
@@ -814,15 +494,17 @@ namespace RemoteSigner
         
         UI::showConfirmationDialog("Client Authorization", message, [](bool approved) {
             if (!pendingAuth.isActive) return;
-            if (pendingAuth.generation != sessionGeneration || !isConnected()) {
+            if (pendingAuth.generation != RelayWorker::generation() || !isConnected()) {
                 pendingAuth.isActive = false;
                 UI::showErrorToast("Connection changed; retry authorization");
                 return;
             }
             
             if (approved) {
+                requestGeneration = pendingAuth.generation;
                 addAuthorizedClient(pendingAuth.clientPubKey.c_str());
                 sendConnectResponse(pendingAuth.requestId, pendingAuth.secret, pendingAuth.clientPubKey);
+                requestGeneration = 0;
                 Serial.println("RemoteSigner::promptUserForAuthorization() - User approved client: " + pendingAuth.clientPubKey);
             } else {
                 UI::showErrorToast("Client authorization denied");
@@ -894,6 +576,9 @@ namespace RemoteSigner
             authorizedClients = authorizedClients.substring(firstSeparator + 1);
         }
 
+        ++identityGeneration;
+        RelayWorker::invalidate();
+        CryptoWorker::invalidate();
         Serial.println("RemoteSigner::removeOldestClient() - Removed oldest client");
     }
 
@@ -945,79 +630,75 @@ namespace RemoteSigner
 
     void clearAllAuthorizedClients()
     {
-        nostr::crypto::clearCaches();
+        CryptoWorker::invalidate();
+        ++identityGeneration;
+        RelayWorker::invalidate();
         authorizedClients = "";
         saveConfigToPreferences();
         Serial.println("RemoteSigner::clearAllAuthorizedClients() - All authorized clients cleared");
     }
 
     void processLoop() {
-        nostr::crypto::expireCaches();
         if (!signer_initialized) return;
-        uint32_t now = millis();
-        bool paused = WiFiManager::isBackgroundOperationsPaused();
         bool online = WiFiManager::isConnected();
-        if (!online || paused) {
-            if (connection.phase == Relay::Connection::Connecting ||
-                connection.phase == Relay::Connection::Connected) {
-                closeSession();
-                connection.failed(now);
-                displayConnectionStatus(false);
-                if (status_callback) status_callback(false, paused ? "Relay paused" : "WiFi disconnected");
+        bool available = online && !WiFiManager::isBackgroundOperationsPaused();
+        RelayWorker::setAvailable(available);
+        if (online && !timeSyncStarted) {
+            configTime(0, 0, "pool.ntp.org"); sntp_set_sync_interval(60000); timeSyncStarted = true;
+        }
+        static uint32_t lastGeneration = 0;
+        uint32_t generation = RelayWorker::generation();
+        if (generation != lastGeneration) { CryptoWorker::invalidate(); lastGeneration = generation; }
+        // Process at most one incoming frame and one crypto completion per UI tick.
+        std::unique_ptr<CryptoWorker::Job> job(CryptoWorker::take());
+        if (job && job->generation == RelayWorker::generation() && job->identity == identityGeneration && isConnected()) {
+            if (!job->success) UI::showErrorToast("Crypto operation failed; retry request");
+            else if (job->operation == CryptoWorker::Operation::DecryptRequest) {
+                requestGeneration = job->generation;
+                handleDecryptedRequest(job->peer, job->output);
+                requestGeneration = 0;
             }
-            return;
+            else if (!isClientAuthorized(job->peer.c_str()))
+                UI::showErrorToast("Client authorization changed; response cancelled");
+            else if (!RelayWorker::send(job->output, job->completion, job->generation))
+                UI::showErrorToast("Response not queued; retry request");
+            else if (job->completion == Relay::Completion::SignedEvent)
+                UI::showEventSignedNotification(String(job->kind), "");
         }
-        if (!timeSyncStarted) {
-            configTime(0, 0, "pool.ntp.org");
-            sntp_set_sync_interval(60000);
-            timeSyncStarted = true;
-        }
-        if (connection.due(now)) {
-            closeSession();
-            // Existing relay URL semantics retained: secure host on port 443.
-            String hostname = relayUrl;
-            hostname.replace("wss://", "");
-            hostname.replace("ws://", "");
-            webSocket.beginSSL(hostname.c_str(), 443, "/");
-            webSocket.onEvent(websocketEvent);
-            connection.begin(now);
-            displayConnectionStatus(false);
-            if (status_callback) status_callback(false, "Connecting to relay...");
-            webSocket.attempt();
-        } else if (connection.phase == Relay::Connection::Connecting ||
-                   connection.phase == Relay::Connection::Connected) {
-            webSocket.poll(); // Never initiates a TCP connection.
-        }
-        now = millis(); // Socket and signing callbacks can take significant time.
-        if (connection.connectExpired(now)) requestReconnect("Connection deadline exceeded");
-        if (connection.pongExpired(now)) requestReconnect("Pong deadline exceeded");
-        if (fragments.expired(now)) requestReconnect("Fragment deadline exceeded");
-        if (!reconnectReason && connection.pingDue(now)) sendPing();
-        bool expired = false;
-        for (size_t i = 0; i < Relay::Deliveries::CAPACITY; ++i) {
-            if (deliveries.expired(i, now)) {
-                if (deliveries.entries[i].completion == Relay::Completion::SignedEvent && signing_callback)
-                    signing_callback(false);
-                deliveries.remove(i);
-                expired = true;
+        std::unique_ptr<RelayWorker::Event> event(RelayWorker::take());
+        if (event) {
+            if (event->type == RelayWorker::Event::Error) {
+                UI::showErrorToast(event->data);
+                if (event->completion == Relay::Completion::SignedEvent && signing_callback) signing_callback(false);
+            }
+            else if (event->generation == RelayWorker::generation() && isConnected()) {
+                if (event->type == RelayWorker::Event::Request) {
+                    if (RelayWorker::ready()) {
+                        requestGeneration = event->generation;
+                        handleSigningRequestEvent(event->peer, event->data);
+                        requestGeneration = 0;
+                    }
+                    else UI::showErrorToast("Waiting for relay; retry request");
+                } else {
+                    if (!event->accepted) UI::showErrorToast("Relay rejected response; retry request");
+                    else if (event->completion == Relay::Completion::Connect) {
+                        UI::loadScreen(UI::SCREEN_SIGNER_STATUS);
+                        UI::showSuccessToast("Client response accepted by relay");
+                    }
+                    if (event->completion == Relay::Completion::SignedEvent && signing_callback) signing_callback(event->accepted);
+                }
             }
         }
-        if (expired) UI::showErrorToast("Response delivery unknown; no relay acknowledgement");
-        if (reconnectReason) {
-            Serial.println(String("Relay recovery: ") + reconnectReason);
-            closeSession();
-            connection.failed(millis());
-            displayConnectionStatus(false);
-            if (status_callback) status_callback(false, "Waiting to reconnect");
+        if (RelayWorker::droppedEvents()) UI::showErrorToast("Relay queue full; retry request");
+        static bool lastConnected = false, lastWanted = false;
+        bool connected = isConnected();
+        bool wanted = RelayWorker::wanted();
+        if (connected != lastConnected || wanted != lastWanted) displayConnectionStatus(connected);
+        lastWanted = wanted;
+        if (connected != lastConnected) {
+            lastConnected = connected;
+            if (status_callback) status_callback(connected, connected ? "Connected" : "Disconnected");
         }
-    }
-
-    void sendPing() {
-        if (!isConnected() || connection.awaitingPong) return;
-        uint32_t token = esp_random();
-        connection.pingSent(millis(), token);
-        if (!webSocket.sendPing(reinterpret_cast<uint8_t*>(&token), sizeof(token)))
-            requestReconnect("Ping send failed");
     }
 
     bool isInitialized()
@@ -1027,7 +708,7 @@ namespace RemoteSigner
 
     bool isConnected()
     {
-        return connection.phase == Relay::Connection::Connected && !reconnectReason && webSocket.isConnected();
+        return RelayWorker::connected();
     }
 
     unsigned long getUnixTimestamp()
@@ -1052,7 +733,7 @@ namespace RemoteSigner
     {
         if (status_label && lv_obj_is_valid(status_label))
         {
-            String statusText;
+            const char* statusText;
             uint32_t statusColor;
 
             if (connected)
@@ -1060,15 +741,10 @@ namespace RemoteSigner
                 statusText = "Relay: Connected";
                 statusColor = 0x00FF00; // Green
             }
-            else if (connection.phase == Relay::Connection::Connecting)
+            else if (RelayWorker::wanted())
             {
-                statusText = "Relay: Connecting...";
+                statusText = WiFiManager::isConnected() ? "Relay: Connecting..." : "Relay: Waiting for WiFi";
                 statusColor = 0xFFA500; // Orange
-            }
-            else if (connection.phase == Relay::Connection::Waiting)
-            {
-                statusText = "Relay: Waiting to reconnect";
-                statusColor = 0xFFA500;
             }
             else
             {
@@ -1076,7 +752,7 @@ namespace RemoteSigner
                 statusColor = 0x9E9E9E; // Grey
             }
 
-            UIUpdates::statusLabel(status_label, statusText.c_str(), statusColor);
+            UIUpdates::statusLabel(status_label, statusText, statusColor);
         }
     }
 
@@ -1084,7 +760,7 @@ namespace RemoteSigner
     String getRelayUrl() { return relayUrl; }
     void setRelayUrl(const String &url) {
         if (relayUrl == url) return;
-        bool resume = connection.phase != Relay::Connection::Stopped;
+        bool resume = RelayWorker::wanted();
         disconnect();
         relayUrl = url;
         if (resume) connectToRelay();
@@ -1103,7 +779,9 @@ namespace RemoteSigner
     // New keypair management functions
     void generateDeviceKeypair()
     {
-        nostr::crypto::clearCaches();
+        CryptoWorker::invalidate();
+        ++identityGeneration;
+        RelayWorker::invalidate();
         // Generate random 32-byte private key
         devicePrivateKeyHex = "";
         for (int i = 0; i < 64; i++)
@@ -1135,7 +813,9 @@ namespace RemoteSigner
     String getUserPrivateKey() { return userPrivateKeyHex; }
     void setUserPrivateKey(const String &privKeyHex)
     {
-        nostr::crypto::clearCaches();
+        CryptoWorker::invalidate();
+        ++identityGeneration;
+        RelayWorker::invalidate();
         userPrivateKeyHex = privKeyHex;
         // Derive public key automatically
         if (privKeyHex.length() == 64)

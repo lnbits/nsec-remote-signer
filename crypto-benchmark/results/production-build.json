@@ -1,0 +1,50 @@
+{
+  "source_base_revision": "0fa3d23b4fccac4b277f65adfbfac9074d7cfa00",
+  "source_sha256": {
+    "crypto-benchmark/platformio.ini": "76617a053854bd12619a7061fb02e1fe06017957dee4371c2dfc57b88802a8eb",
+    "crypto-benchmark/scripts/regression.py": "fbc6f5a9ece9ccff5e877010629a3fc40def86d576c673d8646f236b4ce32ca9",
+    "crypto-benchmark/src/regression/main.cpp": "aa395c76ce87951d1d826be83d745c86268848e3d01921f0b8c573938bfb7b3f",
+    "crypto-benchmark/src/regression/production_chacha.cpp": "971d75b3c43c5f11d3dd0efb19f5b20d48219337f67a0ca1c26cf002b087f17f",
+    "crypto-benchmark/src/regression/production_crypto.cpp": "ce17be0f6d0a14c2f0f5f99810fbc8670020f6aeecabe5e5c7fffd8d9b0803b2",
+    "crypto-benchmark/src/regression/production_helpers.cpp": "ff4c3704df862a350e03ab3f568261322b31c7a16caa8e50c2c13fe1a870e4d2",
+    "crypto-benchmark/src/regression/production_nip44.cpp": "80a4bfb748493375dba2d69e113fec88af5ef8c463b71c1f7ede12b73f17e145",
+    "crypto-benchmark/src/regression/production_nostr.cpp": "78a7f1d671d871a3a084432b835b29f72e7526ef008078853aafd42b52263906",
+    "crypto-benchmark/src/regression/reference_aes.cpp": "510463aa95056be516f6b777f81d6c6360521fc9e3557b71bb111eda45bafa36",
+    "lib/nostr/crypto_cache.cpp": "f5522adccfdcd98294ec7612bb7f3f1e64f11d15eef5c5db0b76e86cf0073d00",
+    "lib/nostr/crypto_cache.h": "1ddc597ed1ade0fe08ca7ec13c2710f812c5ddae6492ff063b5eb0fed283b8e2",
+    "lib/nostr/nip19.cpp": "58a8e821ee34729a25d7d8aa5a2eefd656cbf216b35cc0be7104c5989024ff5e",
+    "lib/nostr/nip19.h": "7f35f276837537f02a8fd1d65815ca3c46ca45eca4621a30b774e23865263b93",
+    "lib/nostr/nip44/chacha20.cpp": "287dd0ac2ec695f15468674b06a6373340874fda0730306a68eaa3acdaf1f7c7",
+    "lib/nostr/nip44/chacha20.h": "03ae5c8d9fd490be8e4db9121a1926404a8100f8a88b1cce4aa2a24047d3bcc7",
+    "lib/nostr/nip44/helpers.cpp": "17b3ac2e0662ec08c5f951aad6350daf66667ef9a9b9fe37ff2d93bb89946b63",
+    "lib/nostr/nip44/helpers.h": "1364c1530c78ec7b60a072846d5485746fc57e01449daf419fa59d1527d84c0f",
+    "lib/nostr/nip44/nip44.cpp": "088e3fc4c33c9a7f9bd6b4fc0e4a28d267c997e7db64e9e0ce4fa294ebc1688f",
+    "lib/nostr/nip44/nip44.h": "a612455697f13b30ad430ee00a555a4f7cc77b0cf00f7eb28f5eb56a387629cf",
+    "lib/nostr/nostr.cpp": "6c687dea6a7ad96710e7a115cebfd7637c6f31061e5bcdc428a2a494831bd48c",
+    "lib/nostr/nostr.h": "edeb13b3d46101c34d19a8fdb37fc5514655982b459c06d56afc9f3046eede11",
+    "platformio.ini": "2d0f0cd4a9aee24e82ebc1d01f0ce229d989bd24b4594b052bfdb193e65947a6",
+    "src/remote_signer.cpp": "d9421e6908040a11fe28b3a2dc0e6e2bfa011b67da5c8ef6ea5a8585f295548f"
+  },
+  "builds": {
+    "signer": {
+      "bytes": 1597856,
+      "sha256": "f26ca2526c0b09ba6c17e1bd23a5425f26f47069135d3ebdb737407e79914f78"
+    },
+    "regression": {
+      "bytes": 606256,
+      "sha256": "1919c1415be3e3cb7e8998f8efec789730e6e4e8135e73ebdf23bd4dd50105a7"
+    },
+    "restored_benchmark": {
+      "bytes": 644704,
+      "sha256": "f4e3de208c7c25626705a4e62071c4690bdce10b941c47438f5f4c6086c9f51f"
+    }
+  },
+  "validation": {
+    "checks": 116,
+    "failed": 0,
+    "independent_signatures": 12,
+    "host_tests_passed": 6,
+    "log_sha256": "5e61743a9510e9b4b3ec57aba08618e9d7c2a11296a6068b198b8c632a9d6674"
+  },
+  "note": "Production crypto tested with synthetic keys in the offline regression target; benchmark firmware restored. Original measurement manifest is unchanged."
+}

@@ -1,0 +1,637 @@
+Processing esp32-s3-n16r8v (platform: platformio/espressif32@6.12.0; framework: arduino; board: esp32-s3-n16r8v)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32-s3-n16r8v.html
+PLATFORM: Espressif 32 (6.12.0) > Espressif ESP32-S3-N16R8V (16 MB QD, 8MB PSRAM)
+HARDWARE: ESP32S3 240MHz, 320KB RAM, 16MB Flash
+DEBUG: Current (esp-builtin) On-board (esp-builtin) External (cmsis-dap, esp-bridge, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b 
+ - tool-esptoolpy @ 2.40900.250804 (4.9.0) 
+ - tool-mkfatfs @ 2.0.1 
+ - tool-mklittlefs @ 1.203.210628 (2.3) 
+ - tool-mkspiffs @ 2.230.0 (2.30) 
+ - tool-openocd-esp32 @ 2.1100.20220706 (11.0) 
+ - toolchain-riscv32-esp @ 8.4.0+2021r2-patch5 
+ - toolchain-xtensa-esp32s3 @ 8.4.0+2021r2-patch5
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 45 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- GFX Library for Arduino @ 1.4.7
+|-- lvgl @ 8.4.0
+|-- Nostr @ 0.2.0
+|-- uBitcoin @ 0.2.0+sha.877542f
+|-- ArduinoJson @ 6.21.5
+|-- WebSockets @ 2.7.1
+|-- NTPClient @ 3.2.1
+|-- gmp-ino @ 0.1.0
+|-- nostr
+|-- Preferences @ 2.0.0
+|-- WiFi @ 2.0.0
+|-- Wire @ 2.0.0
+|-- DNSServer @ 2.0.0
+|-- HTTPClient @ 2.0.0
+|-- WebServer @ 2.0.0
+Building in release mode
+Documentation commands available:
+  pio run -t docs      - Generate documentation
+  pio run -t cleandocs - Clean documentation
+Compiling .pio/build/esp32-s3-n16r8v/src/AXS15231B_touch.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/app.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/display.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/main.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/remote_signer.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/settings.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/ui.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/src/wifi_manager.cpp.o
+Building .pio/build/esp32-s3-n16r8v/bootloader.bin
+Generating partitions .pio/build/esp32-s3-n16r8v/partitions.bin
+Compiling .pio/build/esp32-s3-n16r8v/lib794/SPI/SPI.cpp.o
+esptool.py v4.9.0
+Creating esp32s3 image...
+Merged 1 ELF section
+Successfully created esp32s3 image.
+Compiling .pio/build/esp32-s3-n16r8v/lib011/Wire/Wire.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_DataBus.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_G.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_GFX.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib794/libSPI.a
+Indexing .pio/build/esp32-s3-n16r8v/lib794/libSPI.a
+Archiving .pio/build/esp32-s3-n16r8v/lib011/libWire.a
+Indexing .pio/build/esp32-s3-n16r8v/lib011/libWire.a
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_GFX_Library.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_TFT.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/Arduino_TFT_18bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/canvas/Arduino_Canvas.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/canvas/Arduino_Canvas_3bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/canvas/Arduino_Canvas_Indexed.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/canvas/Arduino_Canvas_Mono.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_AVRPAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_AVRPAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_DUEPAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32LCD16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32LCD8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR16Q.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR16QQ.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR8Q.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR8QQ.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32PAR8QQQ.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32QSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32RGBPanel.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32S2PAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32S2PAR16Q.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32S2PAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32S2PAR8Q.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32SPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP32SPIDMA.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_ESP8266SPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_HWSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_NRFXSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_RPiPicoPAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_RPiPicoPAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_RPiPicoSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_RTLPAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_STM32PAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_SWPAR16.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_SWPAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_SWSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_UNOPAR8.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_Wire.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_XCA9554SWSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_XL9535SWSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/databus/Arduino_mbedSPI.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_AXS15231B.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_GC9106.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_GC9107.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_GC9A01.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8347C.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8347D.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8352C.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8357A.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8357B.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_HX8369A.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9225.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9331.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9341.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9342.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9481_18bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9486.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9486_18bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9488.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9488_18bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9488_3bit.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ILI9806.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_JBT6K71.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_JD9613.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_NT35310.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_NT35510.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_NT39125.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_NV3023.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_NV3041A.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_OTM8009A.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_R61529.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_RGB_Display.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_RM67162.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_RM690B0.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SEPS525.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SH1106.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SSD1283A.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SSD1306.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SSD1331.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_SSD1351.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ST7735.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ST7789.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_ST7796.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib991/GFX Library for Arduino/display/Arduino_WEA2012.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_disp.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_event.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_group.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_indev.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_indev_scroll.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_class.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_draw.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_pos.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_scroll.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_style.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_style_gen.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_obj_tree.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_refr.c.o
+Archiving .pio/build/esp32-s3-n16r8v/lib991/libGFX Library for Arduino.a
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/core/lv_theme.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/arm2d/lv_gpu_arm2d.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_arc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_img.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_label.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_layer.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_line.c.o
+Indexing .pio/build/esp32-s3-n16r8v/lib991/libGFX Library for Arduino.a
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_mask.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_rect.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_transform.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_draw_triangle.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_img_buf.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_img_cache.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/lv_img_decoder.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/pxp/lv_draw_pxp.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/pxp/lv_draw_pxp_blend.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/pxp/lv_gpu_nxp_pxp.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/pxp/lv_gpu_nxp_pxp_osa.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_draw_vglite.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_draw_vglite_arc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_draw_vglite_blend.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_draw_vglite_line.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_draw_vglite_rect.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_vglite_buf.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/nxp/vglite/lv_vglite_utils.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/renesas/lv_gpu_d2_draw_label.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/renesas/lv_gpu_d2_ra6m3.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_arc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_bg.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_composite.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_img.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_label.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_layer.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_line.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_mask.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_polygon.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_rect.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_stack_blur.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_texture_cache.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sdl/lv_draw_sdl_utils.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/stm32_dma2d/lv_gpu_stm32_dma2d.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_arc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_blend.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_dither.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_gradient.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_img.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_layer.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_letter.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_line.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_polygon.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_rect.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/sw/lv_draw_sw_transform.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/draw/swm341_dma2d/lv_gpu_swm341_dma2d.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/layouts/flex/lv_flex.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/layouts/grid/lv_grid.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/bmp/lv_bmp.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/ffmpeg/lv_ffmpeg.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/freetype/lv_freetype.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/fsdrv/lv_fs_fatfs.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/fsdrv/lv_fs_littlefs.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/fsdrv/lv_fs_posix.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/fsdrv/lv_fs_stdio.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/fsdrv/lv_fs_win32.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/gif/gifdec.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/gif/lv_gif.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/png/lodepng.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/png/lv_png.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/qrcode/lv_qrcode.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/qrcode/qrcodegen.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/rlottie/lv_rlottie.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/sjpg/lv_sjpg.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/sjpg/tjpgd.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/libs/tiny_ttf/lv_tiny_ttf.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/lv_extra.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/fragment/lv_fragment.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/fragment/lv_fragment_manager.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/gridnav/lv_gridnav.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/ime/lv_ime_pinyin.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/imgfont/lv_imgfont.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/monkey/lv_monkey.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/msg/lv_msg.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/others/snapshot/lv_snapshot.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/themes/basic/lv_theme_basic.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/themes/default/lv_theme_default.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/themes/mono/lv_theme_mono.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/animimg/lv_animimg.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/calendar/lv_calendar.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/calendar/lv_calendar_header_arrow.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/calendar/lv_calendar_header_dropdown.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/chart/lv_chart.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/colorwheel/lv_colorwheel.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/imgbtn/lv_imgbtn.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/keyboard/lv_keyboard.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/led/lv_led.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/list/lv_list.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/menu/lv_menu.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/meter/lv_meter.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/msgbox/lv_msgbox.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/span/lv_span.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/spinbox/lv_spinbox.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/spinner/lv_spinner.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/tabview/lv_tabview.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/tileview/lv_tileview.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/extra/widgets/win/lv_win.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_dejavu_16_persian_hebrew.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_fmt_txt.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_loader.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_10.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_12.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_12_subpx.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_14.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_16.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_18.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_20.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_22.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_24.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_26.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_28.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_28_compressed.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_30.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_32.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_34.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_36.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_38.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_40.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_42.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_44.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_46.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_48.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_montserrat_8.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_simsun_16_cjk.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_unscii_16.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/font/lv_font_unscii_8.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/hal/lv_hal_disp.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/hal/lv_hal_indev.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/hal/lv_hal_tick.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_anim.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_anim_timeline.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_area.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_async.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_bidi.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_color.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_fs.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_gc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_ll.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_log.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_lru.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_math.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_mem.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_printf.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_style.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_style_gen.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_templ.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_timer.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_tlsf.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_txt.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_txt_ap.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/misc/lv_utils.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_arc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_bar.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_btn.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_btnmatrix.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_canvas.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_checkbox.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_dropdown.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_img.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_label.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_line.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_objx_templ.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_roller.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_slider.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_switch.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_table.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib284/lvgl/widgets/lv_textarea.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/BaseClasses.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Bitcoin.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/BitcoinCurve.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Conversion.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Electrum.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/HDWallet.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Hash.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Networks.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/PSBT.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Script.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/Transaction.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib284/liblvgl.a
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/segwit_addr.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/address.c.o
+Indexing .pio/build/esp32-s3-n16r8v/lib284/liblvgl.a
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/base58.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/bignum.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/bip39.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/ecdsa.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/hasher.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/hmac.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/memzero.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/pbkdf2.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/rand.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/rfc6979.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/ripemd160.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/secp256k1.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/sha2.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib038/uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce/utility/trezor/sha3.c.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFi.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiAP.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiClient.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiGeneric.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiMulti.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib038/libuBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce.a
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiSTA.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiScan.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiServer.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/lib038/libuBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce.a
+Compiling .pio/build/esp32-s3-n16r8v/libb7a/WiFi/WiFiUdp.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib764/Ethernet/ETH.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libc1b/WiFiClientSecure/WiFiClientSecure.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libc1b/WiFiClientSecure/esp_crt_bundle.c.o
+Compiling .pio/build/esp32-s3-n16r8v/libc1b/WiFiClientSecure/ssl_client.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/SocketIOclient.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/WebSockets.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/WebSocketsClient.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/WebSocketsServer.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/libb64/cdecode.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/libb64/cencode.c.o
+Archiving .pio/build/esp32-s3-n16r8v/lib764/libEthernet.a
+Compiling .pio/build/esp32-s3-n16r8v/lib0e6/WebSockets/libsha1/libsha1.c.o
+Indexing .pio/build/esp32-s3-n16r8v/lib764/libEthernet.a
+Compiling .pio/build/esp32-s3-n16r8v/lib06b/Nostr/NostrEvent.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib06b/Nostr/NostrQueueProcessor.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/libb7a/libWiFi.a
+Compiling .pio/build/esp32-s3-n16r8v/lib06b/Nostr/NostrRelayManager.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib06b/Nostr/NostrRequestOptions.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/libb7a/libWiFi.a
+Compiling .pio/build/esp32-s3-n16r8v/lib06b/Nostr/aes.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib2a4/NTPClient/NTPClient.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/libc1b/libWiFiClientSecure.a
+Compiling .pio/build/esp32-s3-n16r8v/lib6e5/gmp-ino/mini-gmp.c.o
+Indexing .pio/build/esp32-s3-n16r8v/libc1b/libWiFiClientSecure.a
+Compiling .pio/build/esp32-s3-n16r8v/lib6e5/gmp-ino/mini-mpq.c.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/crypto_cache.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/nip19.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/nip44/chacha20.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/nip44/helpers.cpp.o
+lib/nostr/nip44/helpers.cpp:1:9: warning: #pragma once in main file
+ #pragma once
+         ^~~~
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/nip44/nip44.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9e0/nostr/nostr.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib0e6/libWebSockets.a
+Archiving .pio/build/esp32-s3-n16r8v/lib2a4/libNTPClient.a
+Indexing .pio/build/esp32-s3-n16r8v/lib2a4/libNTPClient.a
+Indexing .pio/build/esp32-s3-n16r8v/lib0e6/libWebSockets.a
+Compiling .pio/build/esp32-s3-n16r8v/libbdc/Preferences/Preferences.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/libabc/DNSServer/DNSServer.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib6e5/libgmp-ino.a
+Indexing .pio/build/esp32-s3-n16r8v/lib6e5/libgmp-ino.a
+Compiling .pio/build/esp32-s3-n16r8v/lib327/HTTPClient/HTTPClient.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/lib9b1/FS/FS.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib06b/libNostr.a
+Compiling .pio/build/esp32-s3-n16r8v/lib9b1/FS/vfs_api.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/lib06b/libNostr.a
+Compiling .pio/build/esp32-s3-n16r8v/lib340/WebServer/Parsing.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/libbdc/libPreferences.a
+Compiling .pio/build/esp32-s3-n16r8v/lib340/WebServer/WebServer.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/libabc/libDNSServer.a
+Compiling .pio/build/esp32-s3-n16r8v/lib340/WebServer/detail/mimetable.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/libbdc/libPreferences.a
+Indexing .pio/build/esp32-s3-n16r8v/libabc/libDNSServer.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/Esp.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/FirmwareMSC.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/FunctionalInterrupt.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib9e0/libnostr.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/HWCDC.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/HardwareSerial.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/IPAddress.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/lib9e0/libnostr.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/IPv6Address.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/MD5Builder.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/Print.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib9b1/libFS.a
+Indexing .pio/build/esp32-s3-n16r8v/lib9b1/libFS.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/Stream.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/StreamString.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/Tone.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/USB.cpp.o
+Archiving .pio/build/esp32-s3-n16r8v/lib327/libHTTPClient.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/USBCDC.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/USBMSC.cpp.o
+Indexing .pio/build/esp32-s3-n16r8v/lib327/libHTTPClient.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/WMath.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/WString.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/base64.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/cbuf.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-adc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-bt.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-cpu.c.o
+Archiving .pio/build/esp32-s3-n16r8v/lib340/libWebServer.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-dac.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-gpio.c.o
+Indexing .pio/build/esp32-s3-n16r8v/lib340/libWebServer.a
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-i2c-slave.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-i2c.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-ledc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-matrix.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-misc.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-psram.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-rgb-led.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-rmt.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-sigmadelta.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-spi.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-time.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-timer.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-tinyusb.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-touch.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/esp32-hal-uart.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/firmware_msc_fat.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/libb64/cdecode.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/libb64/cencode.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/main.cpp.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/stdlib_noniso.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/wiring_pulse.c.o
+Compiling .pio/build/esp32-s3-n16r8v/FrameworkArduino/wiring_shift.c.o
+Archiving .pio/build/esp32-s3-n16r8v/libFrameworkArduino.a
+Indexing .pio/build/esp32-s3-n16r8v/libFrameworkArduino.a
+Linking .pio/build/esp32-s3-n16r8v/firmware.elf
+Retrieving maximum program size .pio/build/esp32-s3-n16r8v/firmware.elf
+Checking size .pio/build/esp32-s3-n16r8v/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [===       ]  27.8% (used 90976 bytes from 327680 bytes)
+Flash: [==        ]  24.4% (used 1597273 bytes from 6553600 bytes)
+Building .pio/build/esp32-s3-n16r8v/firmware.bin with action:
+  "$PYTHONEXE" "$OBJCOPY" --chip esp32s3 elf2image --flash_mode ${__get_board_flash_mode(__env__)} --flash_freq ${__get_board_f_image(__env__)} --flash_size 16MB --elf-sha256-offset 0xb0 -o $TARGET $SOURCES
+Building .pio/build/esp32-s3-n16r8v/firmware.bin
+esptool.py v4.9.0
+Creating esp32s3 image...
+Merged 2 ELF sections
+Successfully created esp32s3 image.
+detect_port(["upload"], [".pio/build/esp32-s3-n16r8v/firmware.bin"])
+Auto-detected: /dev/cu.usbmodem1101
+Configuring upload protocol...
+AVAILABLE: cmsis-dap, custom, esp-bridge, esp-builtin, esp-prog, espota, esptool, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa
+CURRENT: upload_protocol = custom
+Uploading .pio/build/esp32-s3-n16r8v/firmware.bin
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Configuring flash size...
+4096 (100 %)
+4096 (100 %)
+Read 4096 bytes at 0x00008000 in 0.4 seconds (91.4 kbit/s)...
+Staying in bootloader.
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Configuring flash size...
+4096 (50 %)8192 (100 %)
+8192 (100 %)
+Read 8192 bytes at 0x0000e000 in 0.7 seconds (91.8 kbit/s)...
+Staying in bootloader.
+Writing application only: app0 at 0x10000; 1597632 bytes
+esptool.py v4.9.0
+Serial port /dev/cu.usbmodem1101
+Connecting...
+Chip is ESP32-S3 (QFN56) (revision v0.2)
+Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
+Crystal is 40MHz
+USB mode: USB-Serial/JTAG
+MAC: 20:6e:f1:98:c5:58
+Uploading stub...
+Running stub...
+Stub running...
+Configuring flash size...
+Flash will be erased from 0x00010000 to 0x00196fff...
+Compressed 1597632 bytes to 989834...
+Writing at 0x00010000... (1 %)
+Writing at 0x0001c088... (3 %)
+Writing at 0x000233e4... (4 %)
+Writing at 0x0002c935... (6 %)
+Writing at 0x00030c71... (8 %)
+Writing at 0x00034ce6... (9 %)
+Writing at 0x0003e265... (11 %)
+Writing at 0x0004b181... (13 %)
+Writing at 0x00054407... (14 %)
+Writing at 0x0005eaac... (16 %)
+Writing at 0x000750c8... (18 %)
+Writing at 0x0007c358... (19 %)
+Writing at 0x00082226... (21 %)
+Writing at 0x00088637... (22 %)
+Writing at 0x0008ed0e... (24 %)
+Writing at 0x00094268... (26 %)
+Writing at 0x000998d7... (27 %)
+Writing at 0x0009e73c... (29 %)
+Writing at 0x000a383a... (31 %)
+Writing at 0x000a8900... (32 %)
+Writing at 0x000ae1b9... (34 %)
+Writing at 0x000b31ab... (36 %)
+Writing at 0x000b8664... (37 %)
+Writing at 0x000bdb6d... (39 %)
+Writing at 0x000c372f... (40 %)
+Writing at 0x000c97f1... (42 %)
+Writing at 0x000cf464... (44 %)
+Writing at 0x000d4cf7... (45 %)
+Writing at 0x000da53b... (47 %)
+Writing at 0x000df8f7... (49 %)
+Writing at 0x000e4ada... (50 %)
+Writing at 0x000e98bc... (52 %)
+Writing at 0x000ee965... (54 %)
+Writing at 0x000f3834... (55 %)
+Writing at 0x000f8859... (57 %)
+Writing at 0x000fdb2c... (59 %)
+Writing at 0x00102cfa... (60 %)
+Writing at 0x00107b47... (62 %)
+Writing at 0x0010cd86... (63 %)
+Writing at 0x00112c69... (65 %)
+Writing at 0x00117f3c... (67 %)
+Writing at 0x0011d19c... (68 %)
+Writing at 0x00121f8f... (70 %)
+Writing at 0x001270d0... (72 %)
+Writing at 0x0012bfc3... (73 %)
+Writing at 0x001314d1... (75 %)
+Writing at 0x00136999... (77 %)
+Writing at 0x0013c3ac... (78 %)
+
+Lost connection, retrying...
+Waiting for the chip to reconnect
+Connecting...
+Uploading stub...
+Running stub...
+Stub running...
+Compressed 1597632 bytes to 989834...
+Writing at 0x00010000... (1 %)
+Writing at 0x0001c088... (3 %)
+Writing at 0x000233e4... (4 %)
+Writing at 0x0002c935... (6 %)
+Writing at 0x00030c71... (8 %)
+Writing at 0x00034ce6... (9 %)
+Writing at 0x0003e265... (11 %)
+
+A serial exception error occurred: Could not configure port: (6, 'Device not configured')
+Note: This error originates from pySerial. It is likely not a problem with esptool, but with the hardware connection or drivers.
+For troubleshooting steps visit: https://docs.espressif.com/projects/esptool/en/latest/troubleshooting.html
+Traceback (most recent call last):
+  File "/Users/mark/projects/lnbits/remote-nostr-signer-guition/crypto-benchmark/scripts/flash_app.py", line 58, in <module>
+    run('write_flash',hex(slot['start']),a.image)
+  File "/Users/mark/projects/lnbits/remote-nostr-signer-guition/crypto-benchmark/scripts/flash_app.py", line 22, in run
+    def run(*args):subprocess.run([*base,*map(str,args)],check=True)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mark/.platformio/python3/lib/python3.11/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/Users/mark/.platformio/penv/bin/python', '/Users/mark/.platformio/packages/tool-esptoolpy/esptool.py', '--chip', 'esp32s3', '--port', '/dev/cu.usbmodem1101', '--baud', '115200', 'write_flash', '0x10000', '.pio/build/esp32-s3-n16r8v/firmware.bin']' returned non-zero exit status 1.
+*** [upload] Error 1
+========================= [FAILED] Took 45.91 seconds =========================

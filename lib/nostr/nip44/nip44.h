@@ -39,5 +39,5 @@ void hmac_sha256(const uint8_t* key, size_t key_len,
                  uint8_t* hmac);
 
 // High-level execution functions
-String executeEncryptMessageNip44(String data, String privateKeyHex, String thirdPartyPublicKeyHex);
-String executeDecryptMessageNip44(String data, String privateKeyHex, String thirdPartyPublicKeyHex);
+String executeEncryptMessageNip44(const String& data, const String& privateKeyHex, String thirdPartyPublicKeyHex);
+String executeDecryptMessageNip44(const String& data, const String& privateKeyHex, String thirdPartyPublicKeyHex);

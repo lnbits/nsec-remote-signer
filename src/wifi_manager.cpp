@@ -1,5 +1,7 @@
 #include "wifi_manager.h"
 #include "ui_updates.h"
+#include "wifi_recovery.h"
+#include <atomic>
 #include <WiFi.h>
 #include "settings.h"
 #include "app.h"
@@ -17,9 +19,19 @@ namespace WiFiManager {
     static bool wifi_connection_attempted = false;
     static char current_ssid[33];
     static char current_password[65];
+    static WiFiRecovery recovery;
+    static std::atomic<uint32_t> commandRevision{1}, queuedConnect{0};
+    static std::atomic<bool> scanActive{false};
+    static std::atomic<int> disconnectReason{-1};
+    static wifi_event_id_t disconnectEventId = 0;
+    static bool disconnectEventRegistered = false;
+    static bool queueConnection(bool recoveryAttempt = false);
     
     // Access Point mode
     static bool ap_mode_active = false;
+    static bool ap_start_pending = false;
+    static uint32_t ap_start_time = 0;
+    static void finishAPStart();
     static WebServer ap_server(80);
     static DNSServer dns_server;
     static const char* ap_ssid = "Remote-Signer-Portal";
@@ -52,13 +64,14 @@ namespace WiFiManager {
     static void wifiTask(void *parameter) {
         Serial.println("WiFi task started");
         while (true) {
-            wifi_command_t command;
+            wifi_command_t command{};
             if (xQueueReceive(wifi_command_queue, &command, portMAX_DELAY)) {
                 Serial.print("WiFi task received command: ");
                 Serial.println(command.type);
                 
                 switch (command.type) {
                     case WIFI_SCAN: {
+                        scanActive = true;
                         Serial.println("Starting WiFi scan...");
                         
                         // Stop auto-reconnect and put WiFi in scan mode
@@ -105,6 +118,9 @@ namespace WiFiManager {
                             }
                         }
                         
+                        WiFi.scanDelete(); // Results have been copied to the bounded queue.
+                        scanActive = false;
+
                         // Re-enable auto-reconnect for normal operation
                         WiFi.setAutoReconnect(true);
                         
@@ -117,12 +133,26 @@ namespace WiFiManager {
                         }
                         break;
                     }
-                    case WIFI_CONNECT:
-                        Serial.println("Connecting to WiFi...");
-                        WiFi.begin(command.ssid, command.password);
+                    case WIFI_CONNECT: {
+                        if (command.revision == commandRevision.load() &&
+                            (!command.recoveryAttempt || WiFi.status() != WL_CONNECTED)) {
+                            Serial.println("WiFi: starting connection attempt");
+                            WiFi.mode(WIFI_STA);
+                            // Clear a stuck association without erasing saved credentials.
+                            WiFi.setAutoReconnect(false);
+                            WiFi.disconnect(false, false);
+                            WiFi.setAutoReconnect(true);
+                            WiFi.begin(command.ssid, command.password);
+                        }
+                        uint32_t revision = command.revision;
+                        queuedConnect.compare_exchange_strong(revision, 0);
+                        memset(command.password, 0, sizeof(command.password));
                         break;
+                    }
                     case WIFI_DISCONNECT:
+                        if (command.revision != commandRevision.load()) break;
                         Serial.println("Disconnecting from WiFi...");
+                        WiFi.setAutoReconnect(false);
                         WiFi.disconnect(true);
                         break;
                     case WIFI_STOP_SCAN:
@@ -130,7 +160,7 @@ namespace WiFiManager {
                         break;
                 }
             }
-            vTaskDelay(pdMS_TO_TICKS(100));
+            // Queue receive already blocks when idle.
         }
     }
     
@@ -156,7 +186,7 @@ namespace WiFiManager {
 
         if (attempts > 30) { // 15-second timeout
             lv_label_set_text(status_label, "Connection Failed!");
-            WiFi.disconnect(true);
+            // The UI timeout must not turn off the radio or stop background recovery.
             lv_timer_del(timer);
             wifi_status_timer = NULL;
             return;
@@ -198,7 +228,12 @@ namespace WiFiManager {
     
     void init() {
         WiFi.mode(WIFI_STA);
-        
+        WiFi.setAutoReconnect(true);
+        disconnectEventId = WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+            disconnectReason.store(info.wifi_sta_disconnected.reason);
+        }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+        disconnectEventRegistered = true;
+
         // Create queues
         wifi_command_queue = xQueueCreate(10, sizeof(wifi_command_t));
         wifi_scan_result_queue = xQueueCreate(5, sizeof(wifi_scan_result_t));
@@ -228,6 +263,11 @@ namespace WiFiManager {
     }
     
     void cleanup() {
+        recovery.stop(); ++commandRevision;
+        if (disconnectEventRegistered) {
+            WiFi.removeEvent(disconnectEventId); disconnectEventRegistered = false;
+        }
+        ap_start_pending = false;
         deleteTask();
         deleteStatusTimer();
         
@@ -243,40 +283,60 @@ namespace WiFiManager {
     }
     
     void processLoop() {
+        int reason = disconnectReason.exchange(-1);
+        if (reason >= 0) Serial.printf("WiFi disconnected: reason=%d status=%d\n", reason, int(WiFi.status()));
+        bool suspended = ap_mode_active || ap_start_pending || background_operations_paused || scanActive.load();
+        if (recovery.due(millis(), isConnected(), suspended, queuedConnect.load() != 0) && queueConnection(true)) {
+            recovery.scheduled(millis());
+            Serial.println("WiFi recovery: retry queued");
+        }
+        if (ap_start_pending && uint32_t(millis() - ap_start_time) >= 1000) finishAPStart();
         if (isAPModeActive()) {
             dns_server.processNextRequest();
             ap_server.handleClient();
         }
     }
     
+    static bool queueConnection(bool recoveryAttempt) {
+        if (!wifi_command_queue || !current_ssid[0]) return false;
+        wifi_command_t command{};
+        command.type = WIFI_CONNECT;
+        command.recoveryAttempt = recoveryAttempt;
+        command.revision = commandRevision.load();
+        memcpy(command.ssid, current_ssid, sizeof(command.ssid));
+        memcpy(command.password, current_password, sizeof(command.password));
+        queuedConnect = command.revision;
+        bool sent = xQueueSend(wifi_command_queue, &command, 0) == pdTRUE;
+        memset(command.password, 0, sizeof(command.password));
+        if (!sent) queuedConnect = 0;
+        return sent;
+    }
+
     void startConnection(const char* ssid, const char* password) {
-        strncpy(current_ssid, ssid, sizeof(current_ssid) - 1);
-        current_ssid[sizeof(current_ssid) - 1] = '\0';
-        strncpy(current_password, password, sizeof(current_password) - 1);
-        current_password[sizeof(current_password) - 1] = '\0';
-        
-        if (wifi_command_queue != NULL) {
-            wifi_command_t command;
-            command.type = WIFI_CONNECT;
-            strncpy(command.ssid, ssid, sizeof(command.ssid) - 1);
-            command.ssid[sizeof(command.ssid) - 1] = '\0';
-            strncpy(command.password, password, sizeof(command.password) - 1);
-            command.password[sizeof(command.password) - 1] = '\0';
-            xQueueSend(wifi_command_queue, &command, 0);
-        }
-        
+        // Inputs can alias the current credential buffers (password-screen path).
+        wifi_command_t copy{};
+        strncpy(copy.ssid, ssid, sizeof(copy.ssid) - 1);
+        strncpy(copy.password, password, sizeof(copy.password) - 1);
+        memcpy(current_ssid, copy.ssid, sizeof(current_ssid));
+        memcpy(current_password, copy.password, sizeof(current_password));
+        memset(copy.password, 0, sizeof(copy.password));
+        ++commandRevision; queuedConnect = 0;
+        recovery.enable(millis());
+        queueConnection();
         wifi_connect_start_time = millis();
         wifi_connection_attempted = true;
     }
-    
+
     void disconnect() {
-        if (wifi_command_queue != NULL) {
-            wifi_command_t command;
+        recovery.stop(); ++commandRevision; queuedConnect = 0;
+        if (wifi_command_queue) {
+            wifi_command_t command{};
             command.type = WIFI_DISCONNECT;
+            command.revision = commandRevision.load();
             xQueueSend(wifi_command_queue, &command, 0);
         }
     }
-    
+
     bool isConnected() {
         return WiFi.status() == WL_CONNECTED;
     }
@@ -294,6 +354,7 @@ namespace WiFiManager {
     }
     
     void startScan() {
+        ++commandRevision; queuedConnect = 0;
         Serial.println("Scanning for WiFi networks...");
         if (UI::getWiFiList()) {
             lv_obj_clean(UI::getWiFiList());
@@ -304,7 +365,7 @@ namespace WiFiManager {
         }
         
         if (wifi_command_queue != NULL) {
-            wifi_command_t command;
+            wifi_command_t command{};
             command.type = WIFI_SCAN;
             if (xQueueSend(wifi_command_queue, &command, 0) == pdTRUE) {
                 Serial.println("Scan command sent to WiFi task successfully");
@@ -373,20 +434,17 @@ namespace WiFiManager {
     }
       
     void startAPMode() {
-        if (ap_mode_active) {
-            Serial.println("AP mode already active");
-            return;
-        }
-        
+        if (ap_mode_active || ap_start_pending) return;
+        recovery.stop(); ++commandRevision; queuedConnect = 0;
+        RemoteSigner::disconnect();
         Serial.println("Starting Access Point mode...");
-        
-        if (RemoteSigner::isInitialized()) {
-            Serial.println("Disconnected from relay and disabled reconnection");
-        }
-        
         WiFi.disconnect(true);
-        delay(1000);
-        
+        ap_start_pending = true;
+        ap_start_time = millis();
+    }
+
+    static void finishAPStart() {
+        ap_start_pending = false;
         WiFi.mode(WIFI_AP);
         
         IPAddress local_IP;
@@ -421,13 +479,14 @@ namespace WiFiManager {
     }
     
     void stopAPMode() {
-        if (!ap_mode_active) {
-            return;
+        bool wasPending = ap_start_pending;
+        ap_start_pending = false;
+        if (!ap_mode_active && !wasPending) return;
+        if (ap_mode_active) {
+            ap_server.close();
+            dns_server.stop();
+            WiFi.softAPdisconnect(true);
         }
-        
-        ap_server.close();
-        dns_server.stop();
-        WiFi.softAPdisconnect(true);
         WiFi.mode(WIFI_STA);
         ap_mode_active = false;
         
@@ -527,8 +586,7 @@ namespace WiFiManager {
             
             Serial.print("Attempting to connect to ");
             Serial.print(current_ssid);
-            Serial.print(" with password: ");
-            Serial.println(password);
+            Serial.println();
 
             lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(ta, LV_OBJ_FLAG_HIDDEN);
