@@ -1,0 +1,7 @@
+stage,case,cold_us,warm_n,median_us,p95_us
+before,nip44_encrypt_256,106647,5,3121,3129
+before,request_256,223542,20,159913.0,159992
+after,nip44_encrypt_256,105406,5,1653,1687
+after,request_256,134322,20,30017.0,30034
+after,uBitcoin,113596,20,55192.0,95185
+after,libsecp256k1,12095,20,11460.0,11462

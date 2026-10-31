@@ -11,6 +11,7 @@ namespace UI {
         SCREEN_WIFI,
         SCREEN_WIFI_PASSWORD,
         SCREEN_SETTINGS_SUB,
+        SCREEN_CLIENTS,
         SCREEN_INFO
     } screen_state_t;
 
@@ -23,6 +24,14 @@ namespace UI {
     // Screen creation functions
     void createSignerStatusScreen();
     void createSettingsScreen();
+    void createClientsScreen();
+    void dismissConfirmationDialog();
+#ifdef SIGNER_HARDWARE_TEST
+    void respondConfirmationForTest(bool approved);
+    void respondExtraForTest();
+    void keypadScreenForTest();
+    void editClientForTest();
+#endif
     void createWiFiScreen();
     void createWiFiPasswordScreen(const char* ssid);
     void createSettingsSubScreen();
@@ -34,7 +43,8 @@ namespace UI {
    
     // Message display
     void showMessage(String title, String message);
-    void showConfirmationDialog(String title, String message, std::function<void(bool)> callback);
+    void showConfirmationDialog(String title, String message, std::function<void(bool)> callback, const String& extraLabel = "",
+                                std::function<void()> extraCallback = {}, const String& approveLabel = "Approve");
     
     // UI element accessors for other modules
     lv_obj_t* getWiFiList();

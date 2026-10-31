@@ -1,6 +1,11 @@
 #include <Arduino.h>
 #include <Bitcoin.h>
 #include <Hash.h>
+#include "signing_backend.h"
+#include "event_auth.h"
+#include <secp256k1.h>
+#include <secp256k1_extrakeys.h>
+#include <secp256k1_schnorrsig.h>
 #include <ArduinoJson.h>
 #include <aes.h>
 #include <esp_timer.h>
@@ -171,12 +176,76 @@ static void eventTests() {
         Serial.printf("TIMING,nip44_encrypt_256,%d,%lld\n",i,elapsed);
     }
 }
+static void requestTimings() {
+    String content; for (int i=0;i<256;++i) content+='x';
+    String request=executeEncryptMessageNip44(content,privB,pubA);
+    nostr::crypto::clearCaches();
+    for (int i=0;i<21;++i) {
+        unsigned before=ESP.getFreeHeap();
+        int64_t start=esp_timer_get_time();
+        String plain=executeDecryptMessageNip44(request,privA,pubB);
+        String note=nostr::getNote(privA.c_str(),pubA.c_str(),1700000000,plain,1,"[]");
+        String response=nostr::getEncryptedDm(privA.c_str(),pubA.c_str(),pubB.c_str(),24133,1700000000,note,"nip44");
+        int64_t elapsed=esp_timer_get_time()-start;
+        check(!response.isEmpty(),"request_timing_output");
+        Serial.printf("TIMING,request_256,%d,%lld,%u,%u\n",i,elapsed,before,ESP.getFreeHeap());
+    }
+}
+#include "../../vectors/generated.h"
+static void backendTimings() {
+    uint8_t digest[32],sig[64];
+    for(int backend=0;backend<2;++backend) {
+        nostr::crypto::clearCaches();
+        for(int i=0;i<21;++i) {
+            String message="backend-fixture-"+String(i);sha256(message,digest);
+            unsigned before=ESP.getFreeHeap();int64_t start=esp_timer_get_time();
+            bool ok=true;String hex;
+            if(backend==0) {
+                auto* key=nostr::crypto::signingKey(privA);
+                if(key) {SchnorrSignature signature=key->schnorr_sign(digest);hex=String(signature);}
+                else ok=false;
+            } else {ok=nostr::signing::sign(privA,digest,sig);}
+            int64_t elapsed=esp_timer_get_time()-start;
+            if(backend==0)fromHex(hex,sig,64);else hex=toHex(sig,64);
+            check(ok && nostr::signing::verify((const uint8_t*)keyA.publicKey().x().c_str(),digest,sig)==false,"backend_invalid_ascii_key");
+            uint8_t publicBytes[32];fromHex(pubA,publicBytes,32);
+            check(ok && nostr::signing::verify(publicBytes,digest,sig),"backend_signature");
+            Serial.printf("BACKEND,%s,%d,%lld,%u,%u\n",backend?"libsecp256k1":"uBitcoin",i,elapsed,before,ESP.getFreeHeap());
+            Serial.printf("VERIFY,%s,%s,%s\n",pubA.c_str(),toHex(digest,32).c_str(),hex.c_str());Serial.flush();
+            unsigned wait=millis();while(!Serial.available() && millis()-wait<5000)delay(1);
+            check(Serial.available() && Serial.read()=='Y',"backend_independent_signature");
+        }
+    }
+}
+static void authenticationTests() {
+    String content;for(unsigned i=0;i<1024;++i)content+='x';
+    String wire=nostr::getEncryptedDm(privA.c_str(),pubA.c_str(),pubB.c_str(),24133,1700000000,content,"nip44");
+    DynamicJsonDocument doc(4096);deserializeJson(doc,wire);String event;serializeJson(doc[1],event);
+    String peer,cipher,id;
+    check(nostr::authenticateRequest(event,pubB,1700000000,peer,cipher,id) && peer==pubA,"authenticated_request");
+    check(!nostr::authenticateRequest(event,pubA,1700000000,peer,cipher,id),"reject_wrong_recipient");
+    check(!nostr::authenticateRequest(event,pubB,1700000400,peer,cipher,id),"reject_stale_request");
+    check(!nostr::authenticateRequest(event,pubB,1699999900,peer,cipher,id),"reject_future_request");
+    String original=event;
+    String signature=doc[1]["sig"].as<String>();signature.setCharAt(0,signature[0]=='0'?'1':'0');
+    doc[1]["sig"]=signature;event="";serializeJson(doc[1],event);
+    check(!nostr::authenticateRequest(event,pubB,1700000000,peer,cipher,id),"reject_invalid_signature");
+    deserializeJson(doc,wire);
+    doc[1]["kind"]=1;event="";serializeJson(doc[1],event);
+    check(!nostr::authenticateRequest(event,pubB,1700000000,peer,cipher,id),"reject_wrong_kind");
+    deserializeJson(doc,wire);
+    doc[1].remove("sig");event="";serializeJson(doc[1],event);
+    check(!nostr::authenticateRequest(event,pubB,1700000000,peer,cipher,id),"reject_missing_signature");
+    deserializeJson(doc,wire);
+    doc[1]["content"]="tampered";event="";serializeJson(doc[1],event);
+    check(!nostr::authenticateRequest(event,pubB,1700000000,peer,cipher,id),"reject_tampered_event");
+}
 static void run() {
     checks=failures=0;
     byte a[32]={},b[32]={};a[31]=1;b[31]=2;keyA=PrivateKey(a);keyB=PrivateKey(b);
     privA=toHex(a,32);privB=toHex(b,32);pubA=keyA.publicKey().x();pubB=keyB.publicKey().x();
     nostr::initMemorySpace(32768,65536);
-    cacheTests();aesTests();eventTests();
+    cacheTests();aesTests();eventTests();requestTimings();conformanceTests();backendTimings();authenticationTests();
     nostr::crypto::clearCaches();
     check(regressionSecretsWiped(),"final_cache_clear");
     Serial.printf("DONE,%u,%u\n",checks,failures);Serial.flush();

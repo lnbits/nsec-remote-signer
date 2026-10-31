@@ -1,0 +1,3 @@
+PASS: bounded parsing, growth/reuse, node and input limits, malformed frames, exact lengths and routing
+Small envelope JSON capacity on host: 2048 bytes
+PASS: canonical escaping, embedded NULs, response escaping and linked large content

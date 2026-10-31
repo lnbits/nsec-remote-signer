@@ -1,0 +1,95 @@
+{"serial": "TEST,status,0,0,0,0,87984"}
+{"serial": "TEST,loop_max_us,64868"}
+{"serial": "TEST,status,0,0,0,0,84424"}
+{"serial": "TEST,loop_max_us,7005"}
+{"serial": "TEST,status,1,0,0,0,89444"}
+{"serial": "TEST,loop_max_us,36000"}
+{"serial": "TEST,status,1,0,0,0,89444"}
+{"serial": "TEST,loop_max_us,7004"}
+{"case": "individual_sign_256", "iteration": 0, "ms": 816.358}
+{"case": "individual_sign_256", "iteration": 1, "ms": 679.752}
+{"case": "individual_sign_256", "iteration": 2, "ms": 555.224}
+{"case": "individual_sign_256", "iteration": 3, "ms": 577.717}
+{"case": "individual_sign_256", "iteration": 4, "ms": 699.574}
+{"case": "individual_sign_256", "iteration": 5, "ms": 1288.482}
+{"case": "individual_sign_256", "iteration": 6, "ms": 588.135}
+{"case": "individual_sign_256", "iteration": 7, "ms": 603.509}
+{"case": "individual_sign_256", "iteration": 8, "ms": 558.287}
+{"case": "individual_sign_256", "iteration": 9, "ms": 646.869}
+{"case": "individual_sign_256", "iteration": 10, "ms": 569.229}
+{"case": "individual_sign_256", "iteration": 11, "ms": 697.009}
+{"case": "individual_sign_256", "iteration": 12, "ms": 600.97}
+{"case": "individual_sign_256", "iteration": 13, "ms": 623.201}
+{"case": "individual_sign_256", "iteration": 14, "ms": 661.413}
+{"case": "individual_sign_256", "iteration": 15, "ms": 636.831}
+{"case": "individual_sign_256", "iteration": 16, "ms": 668.339}
+{"case": "individual_sign_256", "iteration": 17, "ms": 934.585}
+{"case": "individual_sign_256", "iteration": 18, "ms": 1440.781}
+{"case": "individual_sign_256", "iteration": 19, "ms": 590.853}
+{"case": "individual_sign_256", "iteration": 20, "ms": 606.337}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Event kind: 1"}
+{"serial": "TEST,status,1,0,0,0,83352"}
+{"serial": "TEST,loop_max_us,62000"}
+{"case": "timing_complete", "passed": true}

@@ -1,0 +1,1 @@
+{"name": "secp256k1", "version": "0.7.1", "build": {"srcFilter": ["+<secp256k1.c>", "+<precomputed_ecmult.c>", "+<precomputed_ecmult_gen.c>"], "flags": ["-DENABLE_MODULE_EXTRAKEYS", "-DENABLE_MODULE_SCHNORRSIG", "-DECMULT_WINDOW_SIZE=4", "-DCOMB_BLOCKS=11", "-DCOMB_TEETH=6", "-DUSE_FORCE_WIDEMUL_INT64"]}}

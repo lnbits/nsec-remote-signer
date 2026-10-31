@@ -1,0 +1,106 @@
+{"serial": "TEST,status,1,0,0,0,86252,1793355150"}
+{"serial": "TEST,loop_max_us,64488"}
+{"serial": "TEST,status,1,0,0,0,86244,1793355151"}
+{"serial": "TEST,loop_max_us,110006"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355152"}
+{"serial": "TEST,status,1,1,0,0,84284,1793355152"}
+{"serial": "TEST,loop_max_us,7003"}
+{"serial": "TEST,status,1,0,1,0,83164,1793355152"}
+{"serial": "TEST,loop_max_us,98000"}
+{"serial": "UI::showToast() - Client response accepted by relay"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"case": "pair_ask_each_time", "passed": true}
+{"serial": "TEST,status,1,0,0,0,83752,1793355158"}
+{"serial": "TEST,loop_max_us,87012"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355158"}
+{"serial": "TEST,status,1,0,1,0,80456,1793355158"}
+{"serial": "TEST,loop_max_us,113002"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"1\"}"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355163"}
+{"serial": "TEST,status,1,0,0,0,81388,1793355163"}
+{"serial": "TEST,loop_max_us,84006"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355164"}
+{"serial": "TEST,status,1,0,1,0,80252,1793355164"}
+{"serial": "TEST,loop_max_us,107000"}
+{"case": "always_current_kind_only", "passed": true}
+{"serial": "TEST,status,1,0,0,0,81388,1793355164"}
+{"serial": "TEST,loop_max_us,79008"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355164"}
+{"serial": "TEST,status,1,0,1,0,80508,1793355164"}
+{"serial": "TEST,loop_max_us,100000"}
+{"serial": "UI::showToast() - Client response accepted by relay"}
+{"serial": "TEST,status,1,0,0,0,81196,1793355165"}
+{"serial": "TEST,loop_max_us,83008"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355165"}
+{"serial": "TEST,status,1,0,1,0,79964,1793355165"}
+{"serial": "TEST,loop_max_us,113000"}
+{"case": "other_client_unaffected", "passed": true}
+{"serial": "TEST,synthetic-identities-only"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"1\"}"}
+{"serial": "TEST,synthetic-identities-only"}
+{"serial": "TEST,status,0,0,0,0,83296,1793355174"}
+{"serial": "TEST,loop_max_us,65408"}
+{"serial": "TEST,status,0,0,0,0,88236,1793355174"}
+{"serial": "TEST,loop_max_us,7006"}
+{"serial": "TEST,status,1,0,0,0,86168,1793355175"}
+{"serial": "TEST,loop_max_us,36000"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"1\"}"}
+{"case": "per_kind_persists_across_reboot", "passed": true}
+{"case": "allowed_kind_denial_precedes_auto", "passed": true}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355176"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355177"}
+{"serial": "TEST,status,1,0,0,0,81688,1793355177"}
+{"serial": "TEST,loop_max_us,119005"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355178"}
+{"serial": "TEST,status,1,1,0,0,79352,1793355178"}
+{"serial": "TEST,loop_max_us,7004"}
+{"serial": "TEST,status,1,0,1,0,80404,1793355178"}
+{"serial": "TEST,loop_max_us,107000"}
+{"serial": "UI::showToast() - Auto-approval save failed; event not signed"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"case": "kind_save_failure_signs_nothing", "passed": true}
+{"serial": "TEST,status,1,0,0,0,81548,1793355179"}
+{"serial": "TEST,loop_max_us,87006"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355179"}
+{"serial": "TEST,status,1,0,1,0,80316,1793355179"}
+{"serial": "TEST,loop_max_us,113000"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":false,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"case": "stale_dialog_cannot_grant_kind", "passed": true}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355180"}
+{"serial": "TEST,status,1,0,1,0,80656,1793355181"}
+{"serial": "TEST,loop_max_us,125007"}
+{"serial": "UI::showToast() - Client policy save failed; pairing denied"}
+{"serial": "TEST,policy,{\"authorized\":false,\"all\":false,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"case": "pair_save_failure_grants_nothing", "passed": true}
+{"serial": "TEST,status,1,0,1,0,80512,1793355182"}
+{"serial": "TEST,loop_max_us,129003"}
+{"serial": "UI::showToast() - Client response accepted by relay"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":true,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355182"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355183"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355183"}
+{"serial": "TEST,synthetic-identities-only"}
+{"serial": "TEST,status,0,0,0,0,83100,1793355187"}
+{"serial": "TEST,loop_max_us,64645"}
+{"serial": "TEST,status,1,0,0,0,86720,1793355187"}
+{"serial": "TEST,loop_max_us,36001"}
+{"serial": "TEST,policy,{\"authorized\":true,\"all\":true,\"allowed\":\"\",\"kinds\":\"\"}"}
+{"case": "valid_secret_choice_auto_all_and_reboot", "passed": true}
+{"case": "keypad_ready_for_physical_test", "passed": true}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793355188"}
+{"case": "complete", "passed": true}

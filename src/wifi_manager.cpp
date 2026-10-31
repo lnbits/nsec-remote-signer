@@ -142,6 +142,8 @@ namespace WiFiManager {
                             WiFi.setAutoReconnect(false);
                             WiFi.disconnect(false, false);
                             WiFi.setAutoReconnect(true);
+                            // USB-powered signer: avoid modem sleep latency for individual requests.
+                            WiFi.setSleep(false);
                             WiFi.begin(command.ssid, command.password);
                         }
                         uint32_t revision = command.revision;
@@ -282,7 +284,16 @@ namespace WiFiManager {
         }
     }
     
+#ifdef SIGNER_HARDWARE_TEST
+    static uint32_t testReconnectAt=0;
+    void testBriefOutage() {disconnect();testReconnectAt=millis()+5000;}
+#endif
     void processLoop() {
+#ifdef SIGNER_HARDWARE_TEST
+        if(testReconnectAt && int32_t(millis()-testReconnectAt)>=0) {
+            testReconnectAt=0;startConnection(current_ssid,current_password);
+        }
+#endif
         int reason = disconnectReason.exchange(-1);
         if (reason >= 0) Serial.printf("WiFi disconnected: reason=%d status=%d\n", reason, int(WiFi.status()));
         bool suspended = ap_mode_active || ap_start_pending || background_operations_paused || scanActive.load();

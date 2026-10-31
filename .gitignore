@@ -5,3 +5,6 @@
 .vscode/ipch
 
 *.tmp
+
+# Local board test binaries, transient captures and diagnostic output.
+.local-validation/

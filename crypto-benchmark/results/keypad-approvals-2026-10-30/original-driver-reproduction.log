@@ -1,0 +1,1 @@
+Confirmed: original driver fails the held-contact/no-new-IRQ assertion; corrected production driver passes the same case.

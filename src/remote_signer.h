@@ -6,6 +6,9 @@
 #include <lvgl.h>
 
 namespace RemoteSigner {
+#ifdef SIGNER_HARDWARE_TEST
+    void hardwareTestCommand(char c);
+#endif
     // Initialization and cleanup
     void init();
     void cleanup();
@@ -64,6 +67,13 @@ namespace RemoteSigner {
     void clearAllAuthorizedClients();
     int getAuthorizedClientCount();
     
+    String getClientKey(int index);
+    bool getClientAutomatic(const String& key);
+    String getClientKinds(const String& key);
+    String getClientAutomaticKinds(const String& key);
+    bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds = "");
+    bool revokeClient(const String& key);
+
     // Device keypair generation (internal use)
     void generateDeviceKeypair();
     void saveDeviceKeypairToPreferences();

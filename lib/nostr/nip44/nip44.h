@@ -30,8 +30,8 @@ bool verifyBase64(const std::vector<uint8_t>& input, String& output);
 String base64_encode(const uint8_t* input, size_t length);
 
 // Main encryption/decryption functions
-String encryptMessageNip44(const String &plaintext, const String &sharedSecretHex);
-String decryptMessageNip44(const String &payload, const String &sharedSecretHex);
+String encryptMessageNip44(const String &plaintext, const String &sharedSecretHex, bool extracted = false, const uint8_t* nonce = nullptr);
+String decryptMessageNip44(const String &payload, const String &sharedSecretHex, bool extracted = false);
 
 // HMAC-SHA256 implementation
 void hmac_sha256(const uint8_t* key, size_t key_len,

@@ -1,0 +1,3 @@
+stage,first_ms,warm_n,median_ms,p95_ms
+before,816.358,20,630.016,1288.482
+after,691.212,20,604.289,1015.876

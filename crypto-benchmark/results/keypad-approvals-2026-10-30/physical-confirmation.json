@@ -1,0 +1,6 @@
+{
+  "user_confirmed_one_digit_per_contact": true,
+  "tap_hold_and_separate_taps": true,
+  "recorded_values": "digit counts only",
+  "latency_measured_ms": false
+}

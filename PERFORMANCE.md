@@ -1,5 +1,16 @@
 # Production crypto performance improvements
 
+The latest keypad and approval-choice update is documented in
+[`keypad-approvals-2026-10-30/README.md`](crypto-benchmark/results/keypad-approvals-2026-10-30/README.md).
+It adds once-per-contact PIN digit handling, a pairing-time **Approve all events**
+choice, and **Always approve** for a particular client's event kind, with
+separate persisted per-kind policy and a settings reset control.
+
+This document retains earlier implementation and hardware reports. See the
+[30 October signing/client-permission update](#signing-nip-44-and-client-permissions--30-october-2026)
+for the current backend, measurements and final board state; earlier statements
+about backend choice or an interrupted upload describe historical revisions.
+
 The signer now reuses ECDH shared secrets for both NIP-44 and NIP-04. NIP-04
 uses the installed ESP32 mbedTLS AES implementation. Schnorr still uses the same
 uBitcoin signing algorithm and event format.
@@ -409,3 +420,172 @@ relay work. These are deterministic state tests, not an actual overnight run.
 This correction is not flashed here. Verify on hardware by removing/restoring
 the access point, then run another overnight soak and retain the new WiFi reason
 and retry messages if a drop occurs.
+
+## Signing, NIP-44 and client permissions — 30 October 2026
+
+Implemented on `codex/nip44-signing-improvements`, starting at `7068d15`.
+This builds on the existing crypto/relay workers, cache, reconnect controller,
+fragment handling and display changes described above; those are not new gains.
+
+- Bitcoin Core libsecp256k1 **v0.7.1**, pinned and vendored with its MIT license,
+  now signs event and transport digests. The ESP32 build uses 32-bit arithmetic,
+  an 11/6 signing comb and a small verification window. Context blinding and
+  BIP-340 auxiliary input use ESP32 randomness. Private keypair/auxiliary buffers
+  are wiped after use; the persistent context retains blinding state, not keys.
+  Existing uBitcoin ECDH and NIP-04 cipher behavior remain in use.
+- NIP-44 caches the extracted conversation key alongside each existing bounded
+  shared-secret entry; the same expiry/invalidation wipes it. Message keys use
+  HKDF-Expand. The previous full HKDF on raw ECDH was equivalent, not a standards
+  defect. Remaining ChaCha20 trace construction is removed; nonce generation
+  uses the ESP32 random-fill API, and MAC comparison avoids early exits.
+- Relay events preserve their complete signed fields. The crypto task verifies
+  strict NIP-01 field types, recipient tags, canonical event hash and BIP-340
+  signature **before decryption**. Requests more than five minutes old or one
+  minute in the future are rejected. A bounded, per-session filter rejects the
+  last 32 authenticated event IDs; it is not an unlimited replay ledger or an
+  exactly-once execution guarantee.
+- The main task retains up to four later requests and 192 KiB of their serialized
+  events while a request is decrypting, signing or awaiting approval. The relay's
+  existing four-item incoming queue and two-item outgoing queue remain bounded
+  separately. Only one crypto stage is outstanding; completion-to-next-stage
+  transitions have priority over later requests. Approvals expire after 60 s;
+  queued requests expire after 120 s. Overload/queue expiry reports a local error
+  and closes the relay session for recovery instead of silently consuming busy
+  requests. Callers still need request timeouts and retries; disconnects cannot
+  guarantee delivery. Valid requests receive explicit denials for authorization,
+  kind restrictions, rejected approvals and supported crypto-operation failures.
+- Exact client identifiers replace substring membership. Structured preferences
+  migrate exact legacy pipe-delimited entries with automatic signing retained.
+  New clients start with approval for every `sign_event`, including clients
+  connected with the pairing secret. At the 30-client limit, new authorization
+  fails instead of silently evicting another app. Settings → Authorized Clients
+  uses the existing PIN check and provides automatic-signing control, up to 32
+  comma-separated allowed kinds (empty means all), and individual revocation.
+- Each pending approval owns its request, identity/session/permission revisions
+  and callback token. Permission/key/session changes cancel stale approvals,
+  queued work and results. Confirmation callbacks are freed when their overlay
+  is deleted, including screen changes. All LVGL operations remain on the main
+  task. Approval keeps the display awake until answered or expired. Event content
+  is explicitly a bounded preview, not a full event inspection interface.
+- Station connections disable WiFi modem sleep for the USB-powered use case.
+  No latency gain is claimed for that setting without network measurements.
+
+Fresh on-board measurements, precise boundaries, raw before/after samples, memory,
+backend selection and fixture provenance are in
+[`crypto-benchmark/results/signing-2026-10-30/README.md`](crypto-benchmark/results/signing-2026-10-30/README.md).
+Warm median signing was **55.192 → 11.460 ms**. The comparable offline 256-byte
+crypto sequence was **159.913 → 30.017 ms median**, **159.992 → 30.034 ms p95**;
+cache-cleared first calls were **223.542 → 134.322 ms**. These are not measured
+network request or touch-response latencies. The expanded board regression passed
+**437 checks and 55 independently verified signatures**. Host policy/migration,
+parser/writer, relay lifecycle, WiFi recovery simulation and seven existing Python
+checks passed. Hardware runtime networking and simultaneous-request/approval
+integration also passed the short live smoke run described below.
+
+### Reproduce the new validation
+
+```sh
+tests/run_client_policy.sh
+tests/run_json_performance.sh
+tests/run_relay_reliability.sh
+~/.platformio/penv/bin/python -m unittest discover -s crypto-benchmark/tests -v
+crypto-benchmark/scripts/pio.sh run -d crypto-benchmark -e regression
+~/.platformio/penv/bin/python crypto-benchmark/scripts/flash_app.py \
+  crypto-benchmark/.pio/build/regression/firmware.bin
+~/.platformio/penv/bin/python crypto-benchmark/scripts/regression.py \
+  --output .local-validation/regression.log
+```
+
+`crypto-benchmark/hardware.ini` is a separate, opt-in application test image. It
+uses public synthetic user/device/client scalars 1/2/3 and the `signer-test`
+preference namespace, while using the board's ordinary WiFi setup. Its serial
+controls are compiled out of the normal firmware. It has isolated build and
+library-link directories so switching configurations does not remove an image
+being uploaded. Build and run the short test only after configuring WiFi:
+
+```sh
+crypto-benchmark/scripts/pio.sh run -c crypto-benchmark/hardware.ini
+~/.platformio/penv/bin/python crypto-benchmark/scripts/flash_app.py \
+  .pio/hardware-build/hardware/firmware.bin
+~/.platformio/penv/bin/python crypto-benchmark/scripts/relay_smoke.py
+```
+
+The client checks actual decrypted response receipt and independently verifies
+both event signatures; an OK from the relay is insufficient. It exercises
+individual requests, four overlapping requests, kind denial, approval/denial,
+overlapping approvals, revocation during approval and recovery after a five-second
+WiFi disconnect/reconnect outage. It is short and does not schedule or run overnight work.
+Restore the normal application after any synthetic test:
+
+```sh
+crypto-benchmark/scripts/pio.sh run -c crypto-benchmark/.local/signer.ini
+~/.platformio/penv/bin/python crypto-benchmark/scripts/flash_app.py \
+  .pio/build/esp32-s3-n16r8v/firmware.bin
+```
+
+### Remaining validation and follow-up
+
+After WiFi was provisioned with the user-supplied network, actual client receipts,
+four overlapping requests, kind rejection, approvals/denials, overlapping approval
+ownership, revocation during approval, and a five-second WiFi disconnect/reconnect
+passed the live smoke test. The first restored signing response arrived after
+7.768 seconds of recovery, with a 582.879 ms request round trip. The WiFi setup is
+retained on the board; no password is included in sources, logs or this report.
+
+Fresh live before/after timings on the same WiFi, relay and synthetic identities
+were 630.016 → 604.289 ms warm median, 1288.482 → 1015.876 ms p95, and
+816.358 → 691.212 ms for the first request. Each run has 20 warm requests and one
+first request, on a separate boot. Incoming authentication is included in the
+implementation run. These sequential public-relay samples are noisy and show
+only a roughly 4% median reduction; the offline crypto improvement does not
+translate directly into a network-wide speedup. The recorded main-loop maximum
+during individual signing was 62 ms before and 61 ms after. During control changes
+and display transitions, the implementation recorded up to 177 ms; during the
+radio outage it continued at approximately 6–7 ms between loop iterations.
+These instrumented loop gaps include UI/serial work and are not physical touch
+latency. Physical touch accuracy and peak internal/PSRAM/worker-stack usage under
+maximum payloads still need measurement. A later soak can investigate long-term
+heap behavior and network churn; none has been started or scheduled. Full event
+inspection and a larger, durable replay/deduplication policy are useful follow-ups.
+
+### Final installed board state
+
+The normal signer application was written and verified at `app0`, offset
+`0x10000`, using the existing 2 MiB application slot. Image size: **1,678,960
+bytes**; SHA-256:
+`26356594788ccc0be02f1cfffdce760248fc6c0da0004550e1384b76fa69cb4e`.
+Static RAM reported by the linker is 93,392 bytes. Boot, display/touch-controller
+initialization, WiFi connection and relay connection were confirmed; the final
+webcam frame shows the connected status screen. Synthetic identities and serial
+test controls are not active in this normal image. The board has **no configured
+user signing identity**; import the intended key through the existing PIN-protected
+local setup flow before using it for that identity. No existing signing key was
+replaced with a public test key. The source changes remain on the implementation
+branch; no push, PR or overnight automation was created.
+
+## Keypad and persistent approval choices — follow-up
+
+The touch driver now retains contact state through interrupt gaps, recognizes
+finger-count/lift reports and rejects incomplete I2C reads. PIN digits alone
+suppress long-press repetition; backspace and ordinary keyboard repeats remain.
+Real-LVGL/production-driver host tests cover immediate insertion, a held contact,
+periodic report IRQs and fast separate taps. The original driver reproduces the
+false-release failure under the same held-contact test.
+
+Pairing offers **Pair (ask each time)**, **Approve all events**, and **Reject**,
+including for a valid bunker secret. Individual review offers **Approve**,
+**Always approve**, and **Reject**. Per-kind trust is separate from allowed kinds
+and global automatic approval, and is visible/editable/resettable in client
+settings. Persistent choices are saved before proceeding; failure grants no
+trust and signs nothing. Existing client policy migrates without broadening
+approval rules. The prior crypto/NIP-04 sources are unchanged.
+
+Focused live relay tests on synthetic identities passed client/kind isolation,
+restriction precedence, per-kind and global-choice reboot persistence, stale
+approval cancellation and storage-failure behavior. Webcam captures show the
+new layouts. The user physically tested a tap, a hold and separate quick taps
+and confirmed one digit per contact; only digit counts were recorded. Quantitative
+finger-to-digit latency remains unmeasured. Updated normal firmware is
+installed; existing normal keys, PIN and WiFi settings are preserved. The
+[follow-up report](crypto-benchmark/results/keypad-approvals-2026-10-30/README.md)
+contains evidence and the installed image hash in its companion `images.json`.

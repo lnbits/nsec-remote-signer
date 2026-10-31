@@ -32,7 +32,7 @@ namespace Settings {
     // PIN management UI
     void showPinManagementScreen();
     void hidePinManagementScreen();
-    void showPinVerificationScreen();
+    void showPinVerificationScreen(bool forClients = false);
     void showPinVerificationScreenForQR();
     
     // Configuration management

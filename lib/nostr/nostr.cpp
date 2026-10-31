@@ -3,6 +3,7 @@
 #include "bounded_json.h"
 #include "nip44/nip44.h"
 #include "crypto_cache.h"
+#include "signing_backend.h"
 #include <mbedtls/aes.h>
 #include <mbedtls/base64.h>
 #include <vector>
@@ -223,13 +224,9 @@ namespace nostr
         _stopTimer("get msgHash as hex");
         NOSTR_TRACE("SHA-256: ", msgHash);
 
-        // Create the private key object
-        PrivateKey* privateKey = crypto::signingKey(String(privateKeyHex));
-        if (!privateKey) return "";
-
-        SchnorrSignature signature = privateKey->schnorr_sign(hash);
-        String signatureHex = String(signature);
-        NOSTR_TRACE("Schnorr sig is: ", signatureHex);
+        uint8_t sig[64];
+        if (!signing::sign(String(privateKeyHex), hash, sig)) return "";
+        String signatureHex = toHex(sig, sizeof(sig));
 
         doc.clear();
         doc["id"] = msgHash.c_str();
@@ -374,14 +371,9 @@ namespace nostr
         NOSTR_TRACE("SHA-256:", msgHash);
         _stopTimer("get sha256 hash of message");
 
-        PrivateKey* privateKey = crypto::signingKey(String(privateKeyHex));
-        if (!privateKey) return "";
-
-        // Generate the schnorr sig of the messageHash
-        SchnorrSignature signature = privateKey->schnorr_sign(hash);
-        _stopTimer("generate schnorr sig");
-        String signatureHex = String(signature);
-        NOSTR_TRACE("Schnorr sig is: ", signatureHex);
+        uint8_t sig[64];
+        if (!signing::sign(String(privateKeyHex),hash,sig))return "";
+        String signatureHex=toHex(sig,sizeof(sig));
 
         String serialisedEventData = nostr::getSerialisedEncryptedDmObject(pubKeyHex, recipientPubKeyHex, kind, msgHash, timestamp, encryptedMessageBase64, signatureHex);
         _stopTimer("get serialised encrypted dm object");

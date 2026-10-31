@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "pin_keypad.h"
 #include "app.h"
 #include <Arduino.h>
 
@@ -245,7 +246,7 @@ namespace Settings {
         
         // Create keyboard
         pin_keyboard = lv_keyboard_create(lv_scr_act());
-        lv_keyboard_set_mode(pin_keyboard, LV_KEYBOARD_MODE_NUMBER);
+        PinKeypad::configure(pin_keyboard);
         lv_obj_add_flag(pin_keyboard, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_event_cb(pin_keyboard, [](lv_event_t *e) {
             lv_event_code_t code = lv_event_get_code(e);
@@ -266,7 +267,9 @@ namespace Settings {
         pin_verify_textarea = NULL;
     }
     
-    void showPinVerificationScreen() {
+    static bool verificationForClients=false;
+    void showPinVerificationScreen(bool forClients) {
+        verificationForClients=forClients;
         if (pin_verification_screen != NULL) {
             lv_obj_del(pin_verification_screen);
         }
@@ -321,7 +324,8 @@ namespace Settings {
                         lv_obj_del(pin_verification_screen);
                         pin_verification_screen = NULL;
                     }
-                    WiFiManager::startAPMode();
+                    if(verificationForClients)UI::loadScreen(UI::SCREEN_CLIENTS);
+                    else WiFiManager::startAPMode();
                 } else {
                     lv_textarea_set_text(pin_verification_textarea, "");
                     lv_label_set_text(pin_verification_status, "Incorrect PIN");
@@ -331,7 +335,7 @@ namespace Settings {
         }, LV_EVENT_CLICKED, NULL);
         
         lv_obj_t * launch_label = lv_label_create(launch_btn);
-        lv_label_set_text(launch_label, "Launch");
+        lv_label_set_text(launch_label,forClients?"Continue":"Launch");
         lv_obj_center(launch_label);
         
         // Style for Launch button (Green)
@@ -356,7 +360,7 @@ namespace Settings {
         
         // Create keyboard
         pin_verification_keyboard = lv_keyboard_create(lv_scr_act());
-        lv_keyboard_set_mode(pin_verification_keyboard, LV_KEYBOARD_MODE_NUMBER);
+        PinKeypad::configure(pin_verification_keyboard);
         lv_obj_clear_flag(pin_verification_keyboard, LV_OBJ_FLAG_HIDDEN);
         lv_keyboard_set_textarea(pin_verification_keyboard, pin_verification_textarea);
         lv_obj_add_event_cb(pin_verification_keyboard, [](lv_event_t *e) {
@@ -454,7 +458,8 @@ namespace Settings {
                     lv_obj_del(pin_verification_screen);
                     pin_verification_screen = NULL;
                 }
-                WiFiManager::startAPMode();
+                if(verificationForClients)UI::loadScreen(UI::SCREEN_CLIENTS);
+                    else WiFiManager::startAPMode();
             } else {
                 lv_textarea_set_text(pin_verification_textarea, "");
                 lv_label_set_text(pin_verification_status, "Incorrect PIN");
@@ -571,7 +576,7 @@ namespace Settings {
         
         // Create keyboard
         pin_verification_qr_keyboard = lv_keyboard_create(lv_scr_act());
-        lv_keyboard_set_mode(pin_verification_qr_keyboard, LV_KEYBOARD_MODE_NUMBER);
+        PinKeypad::configure(pin_verification_qr_keyboard);
         lv_obj_clear_flag(pin_verification_qr_keyboard, LV_OBJ_FLAG_HIDDEN);
         lv_keyboard_set_textarea(pin_verification_qr_keyboard, pin_verification_qr_textarea);
         lv_obj_add_event_cb(pin_verification_qr_keyboard, [](lv_event_t *e) {

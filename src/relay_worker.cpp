@@ -27,7 +27,12 @@ static bool closing = false;
 static Config* config = nullptr;
 static void emit(Event* event) {
     if (!event) { dropped = true; return; }
-    if (xQueueSend(incoming, &event, 0) != pdTRUE) { delete event; dropped = true; }
+    if (xQueueSend(incoming, &event, 0) != pdTRUE) {
+        delete event; dropped = true;
+        // Overload must invalidate the subscription, never silently consume requests.
+        failure="Relay request queue full; reconnect and retry";
+        session.closed();
+    }
 }
 static void error(const char* text, Relay::Completion completion = Relay::Completion::Response) {
     auto* event = new (std::nothrow) Event;
@@ -70,7 +75,12 @@ static void message(const uint8_t* data, size_t length) {
     auto* event = new (std::nothrow) Event;
     if (event) {
         event->type = Event::Request; event->generation = frameGeneration;
-        event->peer = doc[2]["pubkey"].as<String>(); event->data = doc[2]["content"].as<String>();
+#ifdef SIGNER_HARDWARE_TEST
+        Serial.println("TEST,relay_request");
+#endif
+        event->received=millis();
+        // Preserve all signed fields for authentication on the crypto task.
+        serializeJson(doc[2],event->data);
     }
     emit(event);
 }

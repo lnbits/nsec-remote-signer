@@ -1,0 +1,192 @@
+{"serial": "TEST,status,1,0,0,0,87016"}
+{"serial": "TEST,loop_max_us,65120"}
+{"serial": "TEST,status,1,0,0,0,87016"}
+{"serial": "TEST,loop_max_us,7004"}
+{"case": "individual_sign_256", "iteration": 0, "ms": 691.212}
+{"case": "individual_sign_256", "iteration": 1, "ms": 534.712}
+{"case": "individual_sign_256", "iteration": 2, "ms": 694.366}
+{"case": "individual_sign_256", "iteration": 3, "ms": 1015.876}
+{"case": "individual_sign_256", "iteration": 4, "ms": 647.229}
+{"case": "individual_sign_256", "iteration": 5, "ms": 558.172}
+{"case": "individual_sign_256", "iteration": 6, "ms": 557.118}
+{"case": "individual_sign_256", "iteration": 7, "ms": 591.463}
+{"case": "individual_sign_256", "iteration": 8, "ms": 635.719}
+{"case": "individual_sign_256", "iteration": 9, "ms": 857.634}
+{"case": "individual_sign_256", "iteration": 10, "ms": 977.578}
+{"case": "individual_sign_256", "iteration": 11, "ms": 594.384}
+{"case": "individual_sign_256", "iteration": 12, "ms": 468.156}
+{"case": "individual_sign_256", "iteration": 13, "ms": 594.38}
+{"case": "individual_sign_256", "iteration": 14, "ms": 585.829}
+{"case": "individual_sign_256", "iteration": 15, "ms": 593.016}
+{"case": "individual_sign_256", "iteration": 16, "ms": 693.217}
+{"case": "individual_sign_256", "iteration": 17, "ms": 727.78}
+{"case": "individual_sign_256", "iteration": 18, "ms": 505.374}
+{"case": "individual_sign_256", "iteration": 19, "ms": 1218.077}
+{"case": "individual_sign_256", "iteration": 20, "ms": 614.194}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351213"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351214"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351214"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351215"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351216"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351217"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351217"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351218"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351219"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351219"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351220"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351221"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351222"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351222"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351223"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351223"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351224"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351225"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351225"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351226"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351227"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,status,1,0,0,0,80480"}
+{"serial": "TEST,loop_max_us,61000"}
+{"case": "overlap_four", "responses": 4}
+{"case": "kind_restriction", "result": "Event kind not permitted"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351228"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351228"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,request_auth,1,1793351229"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,request_auth,1,1793351229"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351230"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351231"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,status,1,0,1,0,79040"}
+{"serial": "TEST,loop_max_us,120000"}
+{"case": "approval_deny", "passed": true}
+{"case": "approval_accept", "passed": true}
+{"case": "overlapping_approvals", "passed": true}
+{"case": "revoke_pending_approval", "passed": true}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351232"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351233"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351234"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351235"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351237"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "RemoteSigner::handleSignEvent() - Client not authorized"}
+{"serial": "TEST,status,0,0,0,0,146412"}
+{"serial": "TEST,loop_max_us,177005"}
+{"serial": "TEST,status,0,0,0,0,146412"}
+{"serial": "TEST,loop_max_us,6002"}
+{"serial": "TEST,status,0,0,0,0,146412"}
+{"serial": "TEST,loop_max_us,6002"}
+{"serial": "TEST,status,0,0,0,0,146412"}
+{"serial": "TEST,loop_max_us,6002"}
+{"serial": "TEST,status,0,0,0,0,75488"}
+{"serial": "TEST,loop_max_us,40005"}
+{"serial": "TEST,status,1,0,0,0,80048"}
+{"serial": "TEST,loop_max_us,36000"}
+{"case": "after_five_second_outage", "recovery_seconds": 7.768, "ms": 582.879}
+{"relay_rejection": "invalid: bad event id"}
+{"case": "invalid_event_then_valid_ping", "passed": true}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351246"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351247"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: ping"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351248"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: ping"}
+{"serial": "TEST,status,1,0,0,0,79904"}
+{"serial": "TEST,loop_max_us,66006"}
+{"case": "complete", "passed": true}

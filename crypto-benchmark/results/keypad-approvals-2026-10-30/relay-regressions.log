@@ -1,0 +1,4 @@
+PASS: retry ownership/deadlines/rollover, pong matching, bounded ACK tracking, fragment recovery and protocol parsing
+PASS: socket polling never attempts a reconnect; explicit attempt and close boundaries
+PASS: worker session invalidation, stale callbacks, pause/resume and concurrent admission
+PASS: day-long WiFi recovery, capped retry, pause/stop, rollover and brief-outage relay recovery

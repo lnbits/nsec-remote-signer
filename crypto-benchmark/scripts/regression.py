@@ -35,11 +35,11 @@ with serial.Serial(a.port, 115200, timeout=1) as device, a.output.open('w') as l
             failed |= not line.endswith(',PASS')
             if line.endswith(',FAIL'):
                 print(line, flush=True)
-        elif line.startswith('TIMING,'):
+        elif line.startswith(('TIMING,','BACKEND,','HEAP,')):
             print(line, flush=True)
         elif line.startswith('DONE,'):
             _, count, failures = line.split(',')
-            if int(count) != checks or int(failures) or failed or signatures != 12:
+            if int(count) != checks or int(failures) or failed or signatures < 12:
                 raise SystemExit(f'Regression failed/incomplete: {checks} checks, {signatures} signatures; {line}')
             print(f'PASS: {checks} checks; {signatures} independently verified signatures.')
             break

@@ -1,0 +1,35 @@
+{"serial": "TEST,synthetic-identities-only"}
+{"serial": "TEST,status,0,0,0,0,134888"}
+{"serial": "TEST,loop_max_us,0"}
+{"serial": "TEST,status,0,0,0,0,134536"}
+{"serial": "TEST,loop_max_us,66491"}
+{"serial": "TEST,status,0,0,0,0,84940"}
+{"serial": "TEST,loop_max_us,39005"}
+{"serial": "TEST,status,0,0,0,0,79568"}
+{"serial": "TEST,loop_max_us,7004"}
+{"serial": "TEST,status,1,0,0,0,86976"}
+{"serial": "TEST,loop_max_us,36000"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,request_auth,1,1793351659"}
+{"serial": "RemoteSigner::handleSigningRequestEvent() - Method: sign_event"}
+{"serial": "RemoteSigner::handleSignEvent() - Sign event request from: f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "TEST,relay_request"}
+{"serial": "UI::showToast() - Request queue full; reconnect and retry"}
+{"serial": "TEST,status,0,0,0,0,127248"}
+{"serial": "TEST,loop_max_us,104000"}
+{"serial": "TEST,status,0,0,0,0,127256"}
+{"serial": "TEST,loop_max_us,6004"}
+{"serial": "TEST,status,0,0,0,0,127256"}
+{"serial": "TEST,loop_max_us,36005"}
+{"serial": "TEST,status,0,0,0,0,127248"}
+{"serial": "TEST,loop_max_us,6999"}
+{"serial": "TEST,status,0,0,0,0,78424"}
+{"serial": "TEST,loop_max_us,6017"}
+{"serial": "TEST,status,1,0,0,0,81108"}
+{"serial": "TEST,loop_max_us,37000"}
+{"case": "queue_overload_cancels_and_recovers", "passed": true}
+{"case": "overload_complete", "passed": true}

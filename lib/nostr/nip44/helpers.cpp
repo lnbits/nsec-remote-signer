@@ -14,10 +14,8 @@ void logInfo(const String msg) {
     // Serial.println("/log " + msg);
 }
 
-void generateRandomIV(uint8_t *iv, int length) {
-    for (int i = 0; i < length; i++) {
-        iv[i] = random(0, 256);
-    }
+void generateRandomIV(uint8_t* iv,int length) {
+    if(iv && length>0)esp_fill_random(iv,length);
 }
 
 String getTokenAtPosition(String str, String separator, int position) {

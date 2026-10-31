@@ -1,0 +1,2 @@
+PASS: actual touch driver IRQ gaps, lift reports, fast taps, I2C failures, event bits and wraparound
+PASS: real LVGL + production touch driver: immediate single digit, held digit, rapid separate taps, backspace repeat, unchanged ordinary keyboard

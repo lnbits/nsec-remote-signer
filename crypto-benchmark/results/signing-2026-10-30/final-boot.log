@@ -1,0 +1,11 @@
+=== Remote Nostr Signer Starting ===
+=== Remote Nostr Signer Initializing ===
+Display initialized successfully
+Touch controller initialized successfully
+LVGL initialized with ArduinoGFX backend
+App state changed to: Ready
+=== Application initialized successfully ===
+=== Setup Complete ===
+WiFi status changed: Connected
+Remote Signer status changed: Connected
+SETUP: user signing identity is not configured; synthetic test identities were not installed.

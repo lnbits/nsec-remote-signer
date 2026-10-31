@@ -28,7 +28,9 @@ protected:
 private:
     bool en_offset_correction = false;
     uint16_t point_X = 0, point_Y = 0;
-    uint16_t x_real_min, x_real_max, y_real_min, y_real_max;
+    bool pressed = false, has_polled = false;
+    uint32_t last_poll = 0, last_valid = 0;
+    uint16_t x_real_min = 0, x_real_max = 4095, y_real_min = 0, y_real_max = 4095;
     uint16_t x_ideal_max, y_ideal_max;
 
     bool update();
@@ -40,7 +42,7 @@ private:
 
 #define AXS_GET_GESTURE_TYPE(buf)  (buf[0])
 #define AXS_GET_FINGER_NUMBER(buf) (buf[1])
-#define AXS_GET_EVENT(buf)         ((buf[2] >> 0) & 0x03)
+#define AXS_GET_EVENT(buf)         ((buf[2] >> 6) & 0x03)
 #define AXS_GET_POINT_X(buf)       (((uint16_t)(buf[2] & 0x0F) <<8) + (uint16_t)buf[3])
 #define AXS_GET_POINT_Y(buf)       (((uint16_t)(buf[4] & 0x0F) <<8) + (uint16_t)buf[5])
 

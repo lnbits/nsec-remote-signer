@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "ui.h"
+#include "pin_keypad.h"
 #include "settings.h"
 #include "wifi_manager.h"
 #include "display.h"
@@ -110,6 +111,9 @@ namespace UI {
         switch (screen) {
             case SCREEN_SIGNER_STATUS:
                 createSignerStatusScreen();
+                break;
+            case SCREEN_CLIENTS:
+                createClientsScreen();
                 break;
             case SCREEN_SETTINGS:
                 createSettingsScreen();
@@ -285,6 +289,71 @@ namespace UI {
         WiFiManager::setMainStatusLabel(main_wifi_status_label);
     }
     
+    static String editingClient;
+    static lv_obj_t *clientAuto=nullptr,*clientKinds=nullptr,*clientAutomaticKinds=nullptr;
+    static void editClient(const String& key) {
+        editingClient=key;
+        lv_obj_clean(lv_scr_act());
+        cleanupGlobalPointers();
+        lv_obj_t* label=lv_label_create(lv_scr_act());
+        lv_label_set_text(label,("Client\n"+key).c_str());lv_obj_set_width(label,290);
+        lv_label_set_long_mode(label,LV_LABEL_LONG_WRAP);lv_obj_align(label,LV_ALIGN_TOP_MID,0,10);
+        lv_obj_t* autoLabel=lv_label_create(lv_scr_act());lv_label_set_text(autoLabel,"Approve all kinds");lv_obj_align(autoLabel,LV_ALIGN_TOP_LEFT,15,85);
+        clientAuto=lv_switch_create(lv_scr_act());lv_obj_align(clientAuto,LV_ALIGN_TOP_RIGHT,-15,80);
+        if(RemoteSigner::getClientAutomatic(key))lv_obj_add_state(clientAuto,LV_STATE_CHECKED);
+        lv_obj_t* help=lv_label_create(lv_scr_act());lv_label_set_text(help,"Allowed kinds (empty = all)");lv_obj_align(help,LV_ALIGN_TOP_LEFT,15,120);
+        clientKinds=lv_textarea_create(lv_scr_act());lv_obj_set_size(clientKinds,290,40);lv_obj_align(clientKinds,LV_ALIGN_TOP_MID,0,145);
+        auto* autoHelp=lv_label_create(lv_scr_act());lv_label_set_text(autoHelp,"Auto kinds (empty = none)");lv_obj_align(autoHelp,LV_ALIGN_TOP_LEFT,15,205);
+        clientAutomaticKinds=lv_textarea_create(lv_scr_act());lv_obj_set_size(clientAutomaticKinds,290,40);lv_obj_align(clientAutomaticKinds,LV_ALIGN_TOP_MID,0,230);
+        lv_textarea_set_text(clientKinds,RemoteSigner::getClientKinds(key).c_str());
+        lv_textarea_set_text(clientAutomaticKinds,RemoteSigner::getClientAutomaticKinds(key).c_str());
+        for(auto* field:{clientKinds,clientAutomaticKinds}) {
+            lv_textarea_set_one_line(field,true);lv_textarea_set_accepted_chars(field,"0123456789,");lv_textarea_set_max_length(field,191);
+            lv_obj_add_event_cb(field,[](lv_event_t* e) {
+                lv_obj_t* keyboard=lv_keyboard_create(lv_scr_act());lv_keyboard_set_textarea(keyboard,lv_event_get_target(e));
+                lv_obj_add_event_cb(keyboard,[](lv_event_t* k){lv_obj_del(lv_event_get_target(k));},LV_EVENT_READY,nullptr);
+                lv_obj_add_event_cb(keyboard,[](lv_event_t* k){lv_obj_del(lv_event_get_target(k));},LV_EVENT_CANCEL,nullptr);
+            },LV_EVENT_CLICKED,nullptr);
+        }
+        const char* actions[]={"Save","Reset per-kind approvals","Revoke client","Back"};
+        for(int i=0;i<4;++i) {
+            lv_obj_t* button=lv_btn_create(lv_scr_act());lv_obj_set_size(button,290,40);lv_obj_align(button,LV_ALIGN_TOP_MID,0,290+i*45);
+            lv_obj_t* text=lv_label_create(button);lv_label_set_text(text,actions[i]);lv_obj_center(text);
+            lv_obj_add_event_cb(button,[](lv_event_t* e) {
+                intptr_t action=(intptr_t)lv_event_get_user_data(e);App::resetActivityTimer();
+                if(action==0 || action==1) {
+                    String kinds=action==1?RemoteSigner::getClientKinds(editingClient):lv_textarea_get_text(clientKinds);
+                    bool automatic=action==1?RemoteSigner::getClientAutomatic(editingClient):lv_obj_has_state(clientAuto,LV_STATE_CHECKED);
+                    String approved=action==1?String():String(lv_textarea_get_text(clientAutomaticKinds));
+                    if(!RemoteSigner::setClientPolicy(editingClient,automatic,kinds,approved)) {
+                        showErrorToast("Invalid kinds or settings save failed");return;
+                    }
+                } else if(action==2 && !RemoteSigner::revokeClient(editingClient))return;
+                loadScreen(SCREEN_CLIENTS);
+            },LV_EVENT_CLICKED,(void*)(intptr_t)i);
+        }
+    }
+#ifdef SIGNER_HARDWARE_TEST
+    void editClientForTest() {editClient(RemoteSigner::getClientKey(0));}
+#endif
+    void createClientsScreen() {
+        lv_obj_t* title=lv_label_create(lv_scr_act());lv_label_set_text(title,"Authorized Clients");lv_obj_align(title,LV_ALIGN_TOP_MID,0,15);
+        lv_obj_t* list=lv_list_create(lv_scr_act());lv_obj_set_size(list,300,350);lv_obj_align(list,LV_ALIGN_TOP_MID,0,50);
+        for(int i=0;i<RemoteSigner::getAuthorizedClientCount();++i) {
+            String key=RemoteSigner::getClientKey(i);
+            String text=key.substring(0,16)+"...\n"+(RemoteSigner::getClientAutomatic(key)?"Automatic":RemoteSigner::getClientAutomaticKinds(key).isEmpty()?"Ask each time":"Automatic for saved kinds");
+            lv_obj_t* button=lv_list_add_btn(list,LV_SYMBOL_EDIT,text.c_str());
+            lv_obj_add_event_cb(button,[](lv_event_t* e) {
+                App::resetActivityTimer();String key=RemoteSigner::getClientKey((intptr_t)lv_event_get_user_data(e));
+                if(!key.isEmpty())editClient(key);
+            },LV_EVENT_CLICKED,(void*)(intptr_t)i);
+        }
+        if(!RemoteSigner::getAuthorizedClientCount())lv_list_add_text(list,"No authorized clients");
+        lv_obj_t* back=lv_btn_create(lv_scr_act());lv_obj_set_size(back,290,45);lv_obj_align(back,LV_ALIGN_BOTTOM_MID,0,-15);
+        lv_obj_t* text=lv_label_create(back);lv_label_set_text(text,"Back");lv_obj_center(text);
+        lv_obj_add_event_cb(back,navigationEventHandler,LV_EVENT_CLICKED,(void*)SCREEN_SETTINGS);
+    }
+
     void createSettingsScreen() {
         // Create main container
         lv_obj_t* main_container = lv_obj_create(lv_scr_act());
@@ -387,6 +456,14 @@ namespace UI {
             lv_obj_center(launch_ap_label);
         }
         
+        lv_obj_t* clients_btn=lv_btn_create(main_container);
+        lv_obj_set_size(clients_btn,lv_pct(100),45);
+        lv_obj_align(clients_btn,LV_ALIGN_TOP_MID,0,WiFiManager::isAPModeActive()?460:360);
+        lv_obj_add_event_cb(clients_btn,[](lv_event_t*) {
+            App::resetActivityTimer();Settings::showPinVerificationScreen(true);
+        },LV_EVENT_CLICKED,nullptr);
+        lv_obj_t* clients_label=lv_label_create(clients_btn);lv_label_set_text(clients_label,"Authorized Clients");lv_obj_center(clients_label);
+
         // Back button - old style at top left
         lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
         lv_obj_set_size(back_btn, 40, 40);
@@ -823,7 +900,49 @@ namespace UI {
         Serial.println(title + ": " + message);
     }
 
-    void showConfirmationDialog(String title, String message, std::function<void(bool)> callback) {
+    static lv_obj_t* confirmationOverlay=nullptr;
+#ifdef SIGNER_HARDWARE_TEST
+    void respondExtraForTest() {
+        if(confirmationOverlay && lv_obj_is_valid(confirmationOverlay)) {
+            auto* button=lv_obj_get_child(lv_obj_get_child(confirmationOverlay,0),4);
+            if(button)lv_event_send(button,LV_EVENT_CLICKED,nullptr);
+        }
+    }
+    void keypadScreenForTest() {
+        lv_obj_clean(lv_scr_act());cleanupGlobalPointers();
+        auto* title=lv_label_create(lv_scr_act());lv_label_set_text(title,"Touch test: not your PIN");lv_obj_align(title,LV_ALIGN_TOP_MID,0,15);
+        auto* count=lv_label_create(lv_scr_act());lv_label_set_text(count,"Digits entered: 0");lv_obj_align(count,LV_ALIGN_TOP_MID,0,50);
+        auto* text=lv_textarea_create(lv_scr_act());lv_obj_set_size(text,280,50);lv_obj_align(text,LV_ALIGN_TOP_MID,0,85);
+        lv_textarea_set_one_line(text,true);lv_textarea_set_password_mode(text,true);lv_textarea_set_password_show_time(text,0);
+        lv_textarea_set_accepted_chars(text,"0123456789");
+        lv_obj_add_event_cb(text,[](lv_event_t* e) {
+            size_t length=strlen(lv_textarea_get_text(lv_event_get_target(e)));
+            lv_label_set_text_fmt((lv_obj_t*)lv_event_get_user_data(e),"Digits entered: %u",unsigned(length));
+            Serial.printf("TEST,keypad_count,%u\n",unsigned(length));
+        },LV_EVENT_VALUE_CHANGED,count);
+        auto* keyboard=lv_keyboard_create(lv_scr_act());PinKeypad::configure(keyboard);lv_keyboard_set_textarea(keyboard,text);
+    }
+    void respondConfirmationForTest(bool approved) {
+        if(confirmationOverlay && lv_obj_is_valid(confirmationOverlay)) {
+            auto* box=lv_obj_get_child(confirmationOverlay,0);
+            auto* button=lv_obj_get_child(box,approved?2:3);
+            lv_event_send(button,LV_EVENT_CLICKED,nullptr);
+        }
+    }
+#endif
+    void dismissConfirmationDialog() {
+        if(confirmationOverlay && lv_obj_is_valid(confirmationOverlay))lv_obj_del(confirmationOverlay);
+        confirmationOverlay=nullptr;
+    }
+    struct ConfirmationCallbacks {
+        std::function<void(bool)> once;
+        std::function<void()> extra;
+    };
+    void showConfirmationDialog(String title, String message, std::function<void(bool)> callback,
+                                const String& extraLabel, std::function<void()> extraCallback,
+                                const String& approveLabel) {
+        const bool hasExtra=bool(extraCallback);
+        dismissConfirmationDialog();
         // Create message overlay
         lv_obj_t* msg_overlay = lv_obj_create(lv_scr_act());
         lv_obj_set_size(msg_overlay, lv_pct(100), lv_pct(100));
@@ -833,7 +952,7 @@ namespace UI {
         
         // Message box
         lv_obj_t* msg_box = lv_obj_create(msg_overlay);
-        lv_obj_set_size(msg_box, 280, 320);
+        lv_obj_set_size(msg_box, 280, hasExtra?360:320);
         lv_obj_center(msg_box);
         lv_obj_set_style_bg_color(msg_box, lv_color_hex(0x2c2c2c), LV_PART_MAIN);
         lv_obj_set_style_border_color(msg_box, lv_color_hex(Colors::PRIMARY), LV_PART_MAIN);
@@ -847,62 +966,90 @@ namespace UI {
         lv_obj_set_style_text_font(title_label, Fonts::FONT_DEFAULT, LV_PART_MAIN);
         lv_obj_set_style_text_color(title_label, lv_color_hex(Colors::TEXT), 0);
         
-        // Message
-        lv_obj_t* msg_label = lv_label_create(msg_box);
+        // Keep long/newline-heavy previews inside a scrollable viewport so all
+        // three approval actions remain visible and reachable.
+        lv_obj_t* message_parent=msg_box;
+        if(hasExtra) {
+            message_parent=lv_obj_create(msg_box);lv_obj_set_size(message_parent,240,140);
+            lv_obj_align(message_parent,LV_ALIGN_TOP_MID,0,55);
+            lv_obj_set_style_bg_opa(message_parent,LV_OPA_TRANSP,0);
+            lv_obj_set_style_border_width(message_parent,0,0);lv_obj_set_style_pad_all(message_parent,0,0);
+            lv_obj_set_scroll_dir(message_parent,LV_DIR_VER);
+        }
+        lv_obj_t* msg_label = lv_label_create(message_parent);
         lv_label_set_text(msg_label, message.c_str());
-        lv_obj_align(msg_label, LV_ALIGN_CENTER, 0, -10);
+        if(hasExtra)lv_obj_align(msg_label,LV_ALIGN_TOP_MID,0,0);
+        else lv_obj_align(msg_label, LV_ALIGN_CENTER, 0, -10);
         lv_obj_set_style_text_color(msg_label, lv_color_hex(Colors::TEXT), 0);
         lv_label_set_long_mode(msg_label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(msg_label, 240);
+        lv_obj_set_width(msg_label,hasExtra?230:240);
         lv_obj_set_style_text_align(msg_label, LV_TEXT_ALIGN_CENTER, 0);
         
         // Store callback in user data
-        std::function<void(bool)>* callbackPtr = new std::function<void(bool)>(callback);
+        auto* callbackPtr = new ConfirmationCallbacks{callback,extraCallback};
         
         // Approve button
         lv_obj_t* approve_btn = lv_btn_create(msg_box);
-        lv_obj_set_size(approve_btn, 100, 35);
-        lv_obj_align(approve_btn, LV_ALIGN_BOTTOM_LEFT, 20, -15);
+        lv_obj_set_size(approve_btn,hasExtra?240:100,35);
+        if(hasExtra)lv_obj_align(approve_btn,LV_ALIGN_BOTTOM_MID,0,-105);
+        else lv_obj_align(approve_btn,LV_ALIGN_BOTTOM_LEFT,20,-15);
         lv_obj_set_style_bg_color(approve_btn, lv_color_hex(Colors::SUCCESS), LV_PART_MAIN);
         lv_obj_add_event_cb(approve_btn, [](lv_event_t *e) {
             App::resetActivityTimer();
             lv_obj_t* overlay = (lv_obj_t*)lv_event_get_user_data(e);
-            std::function<void(bool)>* callbackPtr = (std::function<void(bool)>*)lv_obj_get_user_data(overlay);
+            auto* callbackPtr = (ConfirmationCallbacks*)lv_obj_get_user_data(overlay);
             if (callbackPtr) {
-                (*callbackPtr)(true);
-                delete callbackPtr;
+                auto callback=callbackPtr->once;
+                lv_obj_del(overlay);
+                callback(true);
             }
-            lv_obj_del(overlay);
         }, LV_EVENT_CLICKED, msg_overlay);
         
         lv_obj_t* approve_label = lv_label_create(approve_btn);
-        lv_label_set_text(approve_label, "Approve");
+        lv_label_set_text(approve_label,approveLabel.c_str());
         lv_obj_center(approve_label);
         
         // Deny button
         lv_obj_t* deny_btn = lv_btn_create(msg_box);
-        lv_obj_set_size(deny_btn, 100, 35);
-        lv_obj_align(deny_btn, LV_ALIGN_BOTTOM_RIGHT, -20, -15);
+        lv_obj_set_size(deny_btn,hasExtra?240:100,35);
+        if(hasExtra)lv_obj_align(deny_btn,LV_ALIGN_BOTTOM_MID,0,-15);
+        else lv_obj_align(deny_btn,LV_ALIGN_BOTTOM_RIGHT,-20,-15);
         lv_obj_set_style_bg_color(deny_btn, lv_color_hex(Colors::ERROR), LV_PART_MAIN);
         lv_obj_add_event_cb(deny_btn, [](lv_event_t *e) {
             App::resetActivityTimer();
             lv_obj_t* overlay = (lv_obj_t*)lv_event_get_user_data(e);
-            std::function<void(bool)>* callbackPtr = (std::function<void(bool)>*)lv_obj_get_user_data(overlay);
+            auto* callbackPtr = (ConfirmationCallbacks*)lv_obj_get_user_data(overlay);
             if (callbackPtr) {
-                (*callbackPtr)(false);
-                delete callbackPtr;
+                auto callback=callbackPtr->once;
+                lv_obj_del(overlay);
+                callback(false);
             }
-            lv_obj_del(overlay);
         }, LV_EVENT_CLICKED, msg_overlay);
         
         lv_obj_t* deny_label = lv_label_create(deny_btn);
-        lv_label_set_text(deny_label, "Deny");
+        lv_label_set_text(deny_label,hasExtra?"Reject":"Deny");
         lv_obj_center(deny_label);
         
+        if(hasExtra) {
+            auto* button=lv_btn_create(msg_box);lv_obj_set_size(button,240,35);
+            lv_obj_align(button,LV_ALIGN_BOTTOM_MID,0,-60);
+            lv_obj_add_event_cb(button,[](lv_event_t* e) {
+                App::resetActivityTimer();auto* overlay=(lv_obj_t*)lv_event_get_user_data(e);
+                auto callback=((ConfirmationCallbacks*)lv_obj_get_user_data(overlay))->extra;
+                lv_obj_del(overlay);callback();
+            },LV_EVENT_CLICKED,msg_overlay);
+            auto* label=lv_label_create(button);lv_label_set_text(label,extraLabel.c_str());lv_obj_center(label);
+        }
         // Store callback pointer in overlay user data
         lv_obj_set_user_data(msg_overlay, callbackPtr);
-        
-        Serial.println("Confirmation Dialog - " + title + ": " + message);
+        confirmationOverlay=msg_overlay;
+        lv_obj_add_event_cb(msg_overlay,[](lv_event_t* e) {
+            auto* overlay=lv_event_get_target(e);
+            delete (ConfirmationCallbacks*)lv_obj_get_user_data(overlay);
+            if(confirmationOverlay==overlay)confirmationOverlay=nullptr;
+        },LV_EVENT_DELETE,nullptr);
+
+        Serial.println("Confirmation dialog shown: " + title);
     }
     
     void navigationEventHandler(lv_event_t* e) {

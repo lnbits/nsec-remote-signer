@@ -8,6 +8,9 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/md.h>
 #include <vector>
+#include "../crypto_cache.h"
+#include <mbedtls/chacha20.h>
+
 
 // Avoid constructing disabled trace messages on every crypto operation.
 #define logInfo(...) ((void)0)
@@ -30,7 +33,7 @@ uint32_t _math_int_log2(uint32_t x) {
 size_t calcPaddedLen(size_t unpadded_len) {
     logInfo("calcPaddedLen input: " + String(unpadded_len));
     
-    if (unpadded_len < 1 || unpadded_len > 65535) {
+    if (unpadded_len < 1 || unpadded_len > 65536) {
         logInfo("calcPaddedLen failed: Invalid length " + String(unpadded_len));
         return 0;
     }
@@ -132,49 +135,25 @@ String unpadMessage(const std::vector<uint8_t> &padded) {
 }
 
 // Update HKDF implementation to match reference
-void hkdf_sha256(const uint8_t *salt, size_t salt_len,
-                 const uint8_t *ikm, size_t ikm_len,
-                 const uint8_t *info, size_t info_len,
-                 uint8_t *okm, size_t okm_len) {
-    // HKDF-Extract phase
-    uint8_t prk[32];
-    mbedtls_md_context_t ctx;
-    mbedtls_md_init(&ctx);
-    mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
-    
-    // Extract phase
-    mbedtls_md_hmac_starts(&ctx, salt, salt_len);
-    mbedtls_md_hmac_update(&ctx, ikm, ikm_len);
-    mbedtls_md_hmac_finish(&ctx, prk);
-    
-    // Expand phase
-    uint8_t T[32] = {0}; // T(0) is empty string
-    uint8_t counter = 1;
-    size_t offset = 0;
-    
-    while (okm_len > 0) {
-        mbedtls_md_hmac_starts(&ctx, prk, 32);
-        
-        if (offset > 0) {
-            mbedtls_md_hmac_update(&ctx, T, 32);
-        }
-        
-        if (info_len > 0) {
-            mbedtls_md_hmac_update(&ctx, info, info_len);
-        }
-        
-        mbedtls_md_hmac_update(&ctx, &counter, 1);
-        mbedtls_md_hmac_finish(&ctx, T);
-        
-        size_t todo = (okm_len < 32) ? okm_len : 32;
-        memcpy(okm + offset, T, todo);
-        
-        counter++;
-        offset += todo;
-        okm_len -= todo;
+static bool expandKey(const uint8_t prk[32],const uint8_t* info,size_t infoLen,uint8_t* out,size_t size) {
+    uint8_t block[32]={};size_t offset=0;uint8_t counter=1;
+    mbedtls_md_context_t ctx;mbedtls_md_init(&ctx);
+    if(size>255*32 || mbedtls_md_setup(&ctx,mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),1)) {
+        mbedtls_md_free(&ctx);return false;
     }
-    
-    mbedtls_md_free(&ctx);
+    while(offset<size) {
+        mbedtls_md_hmac_starts(&ctx,prk,32);
+        if(offset)mbedtls_md_hmac_update(&ctx,block,32);
+        mbedtls_md_hmac_update(&ctx,info,infoLen);mbedtls_md_hmac_update(&ctx,&counter,1);
+        mbedtls_md_hmac_finish(&ctx,block);
+        size_t count=std::min(size-offset,sizeof(block));memcpy(out+offset,block,count);offset+=count;++counter;
+    }
+    mbedtls_md_free(&ctx);nostr::crypto::wipe(block,sizeof(block));return true;
+}
+void hkdf_sha256(const uint8_t* salt,size_t saltLen,const uint8_t* ikm,size_t ikmLen,
+                 const uint8_t* info,size_t infoLen,uint8_t* out,size_t size) {
+    uint8_t prk[32];hmac_sha256(salt,saltLen,ikm,ikmLen,prk);
+    expandKey(prk,info,infoLen,out,size);nostr::crypto::wipe(prk,sizeof(prk));
 }
 
 // Update getMessageKeys to use HKDF
@@ -184,16 +163,14 @@ bool getMessageKeys(const uint8_t *conversation_key, const uint8_t *nonce,
     // Use constant salt for key derivation
     uint8_t derived_key[76]; // For chacha_key(32) + chacha_nonce(12) + hmac_key(32)
     
-    hkdf_sha256(NIP44_SALT, sizeof(NIP44_SALT),
-                conversation_key, 32,
-                nonce, 32,
-                derived_key, sizeof(derived_key));
+    if(!expandKey(conversation_key,nonce,32,derived_key,sizeof(derived_key)))return false;
     
     // Split derived key into components
     memcpy(chacha_key, derived_key, 32);
     memcpy(chacha_nonce, derived_key + 32, 12);
     memcpy(hmac_key, derived_key + 44, 32);
     
+    nostr::crypto::wipe(derived_key,sizeof(derived_key));
     return true;
 }
 
@@ -288,8 +265,17 @@ String base64_encode(const uint8_t* input, size_t length) {
     return String((char*)base64_out.data());
 }
 
+namespace {
+struct KeyWipe {
+    uint8_t* p;size_t n;
+    ~KeyWipe(){nostr::crypto::wipe(p,n);}
+};
+void extractConversation(uint8_t key[32]) {
+    uint8_t out[32];hmac_sha256(NIP44_SALT,8,key,32,out);memcpy(key,out,32);nostr::crypto::wipe(out,32);
+}
+}
 // Update the encryption function with ChaCha20 and proper MAC
-String encryptMessageNip44(const String &plaintext, const String &sharedSecretHex) {
+String encryptMessageNip44(const String &plaintext, const String &sharedSecretHex, bool extracted, const uint8_t* fixedNonce) {
     try {
         // Convert shared secret from hex
         uint8_t conversation_key[32];
@@ -297,9 +283,8 @@ String encryptMessageNip44(const String &plaintext, const String &sharedSecretHe
             return "";
         }
         
-        // Generate random nonce
         uint8_t nonce[32];
-        generateRandomIV(nonce, 32);
+        if(fixedNonce)memcpy(nonce,fixedNonce,32);else generateRandomIV(nonce,32);
         
         // Pad message according to NIP-44 spec
         std::vector<uint8_t> padded = padMessage(plaintext);
@@ -307,19 +292,23 @@ String encryptMessageNip44(const String &plaintext, const String &sharedSecretHe
             return "";
         }
         
+        KeyWipe conversationWipe{conversation_key,32};
+        if(!extracted)extractConversation(conversation_key);
         // Derive encryption keys
         uint8_t chacha_key[32];
         uint8_t chacha_nonce[12];
         uint8_t hmac_key[32];
+        KeyWipe keyWipe{chacha_key,32}, nonceWipe{chacha_nonce,12}, macWipe{hmac_key,32};
         if (!getMessageKeys(conversation_key, nonce, chacha_key, chacha_nonce, hmac_key)) {
             return "";
         }
         
         // Encrypt with ChaCha20
         std::vector<uint8_t> ciphertext(padded.size());
-        struct chacha20_ctx chacha;
-        chacha20_init_ctx(&chacha, chacha_key, chacha_nonce);
-        chacha20_encrypt(&chacha, ciphertext.data(), padded.data(), padded.size());
+        chacha20_ctx chacha;chacha20_init_ctx(&chacha,chacha_key,chacha_nonce);
+        chacha20_encrypt(&chacha,ciphertext.data(),padded.data(),padded.size());
+        nostr::crypto::wipe(&chacha,sizeof(chacha));
+        nostr::crypto::wipe(padded.data(),padded.size());
         
         // Calculate MAC over nonce+ciphertext
         uint8_t mac[32];
@@ -344,7 +333,8 @@ String encryptMessageNip44(const String &plaintext, const String &sharedSecretHe
 }
 
 // Update decryption function with ChaCha20 and proper MAC verification
-String decryptMessageNip44(const String &payload, const String &sharedSecretHex) {
+String decryptMessageNip44(const String &payload, const String &sharedSecretHex, bool extracted) {
+    if(payload.length()<132 || payload.length()>87472 || payload.length()%4)return "";
     try {
         logInfo("Decrypting payload of length: " + String(payload.length()));
         
@@ -405,10 +395,13 @@ String decryptMessageNip44(const String &payload, const String &sharedSecretHex)
             return "";
         }
         
+        KeyWipe conversationWipe{conversation_key,32};
+        if(!extracted)extractConversation(conversation_key);
         // Get message keys
         uint8_t chacha_key[32];
         uint8_t chacha_nonce[12];
         uint8_t hmac_key[32];
+        KeyWipe keyWipe{chacha_key,32}, nonceWipe{chacha_nonce,12}, macWipe{hmac_key,32};
         if (!getMessageKeys(conversation_key, nonce, chacha_key, chacha_nonce, hmac_key)) {
             logInfo("Decrypt failed: getMessageKeys failed");
             return "";
@@ -421,22 +414,24 @@ String decryptMessageNip44(const String &payload, const String &sharedSecretHex)
                  nonce, 32,
                  calculated_mac);
         
-        if (memcmp(calculated_mac, mac, 32) != 0) {
+        uint8_t difference=0;for(size_t i=0;i<32;++i)difference|=calculated_mac[i]^mac[i];
+        if (difference) {
             logInfo("Decrypt failed: MAC verification failed");
             return "";
         }
         
         // Decrypt with ChaCha20
         std::vector<uint8_t> plaintext(ciphertext_len);
-        struct chacha20_ctx chacha;
-        chacha20_init_ctx(&chacha, chacha_key, chacha_nonce);
-        chacha20_encrypt(&chacha, plaintext.data(), ciphertext, ciphertext_len);
+        chacha20_ctx chacha;chacha20_init_ctx(&chacha,chacha_key,chacha_nonce);
+        chacha20_encrypt(&chacha,plaintext.data(),ciphertext,ciphertext_len);
+        nostr::crypto::wipe(&chacha,sizeof(chacha));
         
         // Add logging for decrypted size
         logInfo("Plaintext buffer size: " + String(plaintext.size()));
         
         // Unpad
         String result = unpadMessage(plaintext);
+        nostr::crypto::wipe(plaintext.data(),plaintext.size());
         logInfo("Unpadded result length: " + String(result.length()));
         
         return result;
@@ -470,13 +465,17 @@ String executeEncryptMessageNip44(const String& data, const String& privateKeyHe
       return "";
     }
 
-    String sharedSecretHex = generateSharedSecret(privateKeyHex, thirdPartyPublicKeyHex);
+    uint8_t conversation[32];
+    if(!nostr::crypto::conversationKey(privateKeyHex,thirdPartyPublicKeyHex,conversation))return "";
+    String sharedSecretHex=toHex(conversation,32);
+    nostr::crypto::wipe(conversation,32);
     
     // Get the content as everything after the first space
     const String& content = data;
     // Plaintext whitespace is part of the message.
     
-    String encryptedMessage = encryptMessageNip44(content, sharedSecretHex);
+    String encryptedMessage = encryptMessageNip44(content, sharedSecretHex,true);
+    nostr::crypto::wipe(&sharedSecretHex[0],sharedSecretHex.length());
     
     // log the encrypted message
     if (encryptedMessage == "") {
@@ -506,7 +505,10 @@ String executeDecryptMessageNip44(const String& data, const String& privateKeyHe
       return "";
     }
 
-    String sharedSecretHex = generateSharedSecret(privateKeyHex, thirdPartyPublicKeyHex);
+    uint8_t conversation[32];
+    if(!nostr::crypto::conversationKey(privateKeyHex,thirdPartyPublicKeyHex,conversation))return "";
+    String sharedSecretHex=toHex(conversation,32);
+    nostr::crypto::wipe(conversation,32);
     
     // Get the encrypted content
     String trimmed;
@@ -520,7 +522,8 @@ String executeDecryptMessageNip44(const String& data, const String& privateKeyHe
     logInfo("Encrypted content: " + encryptedContent);
     logInfo("Encrypted content length: " + String(encryptedContent.length()));
 
-    String decryptedMessage = decryptMessageNip44(encryptedContent, sharedSecretHex);
+    String decryptedMessage = decryptMessageNip44(encryptedContent, sharedSecretHex,true);
+    nostr::crypto::wipe(&sharedSecretHex[0],sharedSecretHex.length());
 
     logInfo("Decrypt NIP-44: " + decryptedMessage.substring(0, 16) + "...");
     

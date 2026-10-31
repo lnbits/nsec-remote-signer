@@ -14,6 +14,10 @@
 #include <Arduino.h>
 #include <lvgl.h>
 #include "app.h"
+#ifdef SIGNER_HARDWARE_TEST
+#include "remote_signer.h"
+#include <esp_timer.h>
+#endif
 
 // Import Nostr library for memory initialization
 #include "../lib/nostr/nostr.h"
@@ -41,6 +45,14 @@ void setup(void)
 
 void loop(void)
 {
+#ifdef SIGNER_HARDWARE_TEST
+    static int64_t previous=0,maxGap=0;int64_t now=esp_timer_get_time();
+    if(previous && now-previous>maxGap)maxGap=now-previous;previous=now;
+    if(Serial.available()) {
+        char c=Serial.read();RemoteSigner::hardwareTestCommand(c);
+        if(c=='t') {Serial.printf("TEST,loop_max_us,%lld\n",maxGap);maxGap=0;}
+    }
+#endif
     lv_timer_handler();
     
     App::run();

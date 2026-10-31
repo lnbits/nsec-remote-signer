@@ -1,0 +1,15 @@
+{
+  "normal": {
+    "bytes": 1683136,
+    "sha256": "b127b253431a636a36b00b8e91e131d59c3969c9e1a5db9c04b4426b878b4ac5",
+    "installed": true,
+    "partition": "app0",
+    "offset": "0x10000",
+    "write_verified": true,
+    "test_controls_present": false
+  },
+  "hardware_test": {
+    "bytes": 1690960,
+    "sha256": "d487e627a97eb12fcca342bc65fab7fc3af36538d1f92cf6bb583ce6723fb7e6"
+  }
+}

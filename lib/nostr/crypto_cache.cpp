@@ -1,4 +1,5 @@
 #include "crypto_cache.h"
+#include <mbedtls/md.h>
 #include <Hash.h>
 #include <new>
 #include <utility/trezor/ecdsa.h>
@@ -19,6 +20,8 @@ struct SecretEntry {
     uint8_t identity[32] = {};
     uint8_t peer[32] = {};
     uint8_t secret[32] = {};
+    uint8_t conversation[32] = {};
+    bool extracted=false;
     uint32_t used = 0;
     bool valid = false;
 };
@@ -134,5 +137,22 @@ bool sharedSecret(const String& privateKeyHex, const String& peerXHex, uint8_t o
     e.valid = true;
     return true;
 }
+bool conversationKey(const String& privateKeyHex,const String& peerXHex,uint8_t out[32]) {
+    SecretBytes raw;
+    if(!sharedSecret(privateKeyHex,peerXHex,raw.bytes)) {wipe(out,32);return false;}
+    SecretBytes identity,privateBytes;uint8_t peer[32];
+    if(!decodeKey(privateKeyHex,privateBytes.bytes)||!decodeKey(peerXHex,peer))return false;
+    sha256(privateBytes.bytes,32,identity.bytes);
+    for(auto& entry:secrets) if(entry.valid && !memcmp(entry.identity,identity.bytes,32) && !memcmp(entry.peer,peer,32)) {
+        if(!entry.extracted) {
+            static const uint8_t salt[]={'n','i','p','4','4','-','v','2'};
+            if(mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),salt,8,raw.bytes,32,entry.conversation))return false;
+            entry.extracted=true;
+        }
+        memcpy(out,entry.conversation,32);return true;
+    }
+    wipe(out,32);return false;
+}
+
 }
 }

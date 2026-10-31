@@ -194,8 +194,6 @@ namespace Display {
 
     // Touchpad callback to read the touchpad
     void touchpadRead(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
-        static bool last_touch_state = false;
-        
         uint16_t touchX, touchY;
         bool currently_touched = touch.touched();
         
@@ -230,7 +228,6 @@ namespace Display {
             data->state = LV_INDEV_STATE_RELEASED;
         }
         
-        last_touch_state = currently_touched;
     }
     
     // QR Code display function using LVGL QR code library

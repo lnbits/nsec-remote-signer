@@ -69,35 +69,48 @@ void AXS15231B_Touch::correctOffset(uint16_t *x, uint16_t *y) {
 }
 
 bool AXS15231B_Touch::update() {
-    // Check if interrupt occured, if there was an interrupt get data from touch controller and clear flag
-    if (!touch_int) {
-        return false;
-    } else {
-        touch_int = false;
-    }
+    // An interrupt announces a report; it is not the contact's pressed state.
+    // Keep the contact through gaps between IRQs and poll an active contact so
+    // a missed lift IRQ cannot leave it stuck. The controller needs time between
+    // reads even though LVGL's input timer is configured for 1 ms.
+    const uint32_t now = millis();
+    if (!touch_int && !pressed) return false;
+    if (has_polled && uint32_t(now - last_poll) < 10) return pressed;
+    touch_int = false;
+    has_polled = true;
+    last_poll = now;
 
-    uint8_t tmp_buf[8] = {0};
-    // Command to read data from controller
-    // This commands configures the controller to read only the position of the first finger
+    uint8_t tmp_buf[8] = {};
     static const uint8_t read_touchpad_cmd[8] = {0xB5, 0xAB, 0xA5, 0x5A, 0x00, 0x00, 0x00, 0x08};
-
-    // Send command to controller
     Wire.beginTransmission(addr);
     Wire.write(read_touchpad_cmd, sizeof(read_touchpad_cmd));
-    Wire.endTransmission();
-
-    // Read response from controller
-    Wire.requestFrom(addr, sizeof(tmp_buf));
-    for(int i = 0; i < sizeof(tmp_buf) && Wire.available(); i++) {
-        tmp_buf[i] = Wire.read();
+    if (Wire.endTransmission() != 0 || Wire.requestFrom(addr, sizeof(tmp_buf)) != sizeof(tmp_buf)) {
+        // A transient bus error is not a release/new press. Fail safe after a
+        // bounded outage instead of holding other controls indefinitely.
+        if (uint32_t(now - last_valid) >= 100) pressed = false;
+        return pressed;
     }
+    for (size_t i = 0; i < sizeof(tmp_buf); ++i) tmp_buf[i] = Wire.read();
+    const uint8_t fingers = AXS_GET_FINGER_NUMBER(tmp_buf);
+    const uint8_t event = AXS_GET_EVENT(tmp_buf);
+    if (fingers == 0 || event == 1) {
+        last_valid = now;
+        pressed = false;
+        return false;
+    }
+    if (fingers != 1 || (event != 0 && event != 2)) {
+        if (uint32_t(now - last_valid) >= 100) pressed = false;
+        return pressed;
+    }
+    last_valid = now;
+    pressed = true;
 
     // Extract X and Y coordinates from response
     uint16_t raw_X = AXS_GET_POINT_X(tmp_buf);
     uint16_t raw_Y = AXS_GET_POINT_Y(tmp_buf);
 
     // Validate data
-    if (point_X || point_Y) {
+    if (en_offset_correction) {
         if (raw_X > x_real_max) raw_X = x_real_max;
         if (raw_X < x_real_min) raw_X = x_real_min;
         if (raw_Y > y_real_max) raw_Y = y_real_max;

@@ -43,6 +43,9 @@ namespace WiFiManager {
     void init();
     void cleanup();
     void processLoop();
+#ifdef SIGNER_HARDWARE_TEST
+    void testBriefOutage();
+#endif
     
     // Connection management
     void startConnection(const char* ssid, const char* password);

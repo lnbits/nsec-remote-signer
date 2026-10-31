@@ -1,0 +1,6 @@
+# Additional host packages for the opt-in synthetic real-relay smoke test.
+cryptography==50.0.1
+websockets==17.1
+certifi==2026.7.22
+ecdsa==0.19.2
+pyserial==3.5

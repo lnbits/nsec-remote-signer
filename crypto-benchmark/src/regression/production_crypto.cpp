@@ -12,6 +12,7 @@ unsigned regressionSecretCount() {
 bool regressionSecretsWiped() {
     for (auto& e : nostr::crypto::secrets) {
         for (auto b : e.secret) if (b) return false;
+        for (auto b : e.conversation) if (b) return false;
         for (auto b : e.identity) if (b) return false;
         if (e.valid) return false;
     }

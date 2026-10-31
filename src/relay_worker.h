@@ -4,7 +4,7 @@
 namespace RelayWorker {
 struct Event {
     enum Type { Request, Ack, Error } type = Error;
-    uint32_t generation = 0;
+    uint32_t generation = 0, received = 0;
     String peer, data;
     Relay::Completion completion = Relay::Completion::Response;
     bool accepted = false;

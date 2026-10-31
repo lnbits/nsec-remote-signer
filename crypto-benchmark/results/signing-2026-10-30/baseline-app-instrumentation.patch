@@ -1,0 +1,96 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -14,6 +14,10 @@
+ #include <Arduino.h>
+ #include <lvgl.h>
+ #include "app.h"
++#ifdef SIGNER_HARDWARE_TEST
++#include "remote_signer.h"
++#include <esp_timer.h>
++#endif
+ 
+ // Import Nostr library for memory initialization
+ #include "../lib/nostr/nostr.h"
+@@ -41,6 +45,14 @@
+ 
+ void loop(void)
+ {
++#ifdef SIGNER_HARDWARE_TEST
++    static int64_t previous=0,maxGap=0;int64_t now=esp_timer_get_time();
++    if(previous && now-previous>maxGap)maxGap=now-previous;previous=now;
++    if(Serial.available()) {
++        char c=Serial.read();RemoteSigner::hardwareTestCommand(c);
++        if(c=='t') {Serial.printf("TEST,loop_max_us,%lld\n",maxGap);maxGap=0;}
++    }
++#endif
+     lv_timer_handler();
+     
+     App::run();
+--- a/src/remote_signer.cpp
++++ b/src/remote_signer.cpp
+@@ -112,7 +112,7 @@
+         ++identityGeneration;
+         RelayWorker::invalidate();
+         Preferences prefs;
+-        prefs.begin("signer", true); // Read-only
++        prefs.begin("signer-before", true); // Read-only
+ 
+         relayUrl = prefs.getString("relay_url", "wss://relay.nostrconnect.com");
+ 
+@@ -152,7 +152,7 @@
+             generateDeviceKeypair();
+ 
+             Preferences writePrefs;
+-            if (writePrefs.begin("signer", false))
++            if (writePrefs.begin("signer-before", false))
+             {
+                 Serial.println("RemoteSigner: Saving device_private_key length: " + String(devicePrivateKeyHex.length()));
+                 writePrefs.putString("dev_priv_key", devicePrivateKeyHex);
+@@ -165,7 +165,7 @@
+                 Serial.println("RemoteSigner: ERROR - Failed to save device keypair");
+             }
+ 
+-            prefs.begin("signer", true);
++            prefs.begin("signer-before", true);
+         }
+         else
+         {
+@@ -187,6 +187,10 @@
+ 
+         authorizedClients = prefs.getString("auth_clients", "");
+ 
++        uint8_t user[32]={},device[32]={},client[32]={};user[31]=1;device[31]=2;client[31]=3;
++        userPrivateKeyHex=toHex(user,32);devicePrivateKeyHex=toHex(device,32);
++        userPublicKeyHex=PrivateKey(user).publicKey().x();devicePublicKeyHex=PrivateKey(device).publicKey().x();
++        authorizedClients=PrivateKey(client).publicKey().x();relayUrl="wss://relay.nostrconnect.com";
+         prefs.end();
+     }
+ 
+@@ -585,7 +589,7 @@
+     bool trySaveConfigToPreferences()
+     {
+         Preferences prefs;
+-        if (!prefs.begin("signer", false))
++        if (!prefs.begin("signer-before", false))
+         { // Read-write
+             Serial.println("RemoteSigner::trySaveConfigToPreferences() - Failed to open preferences");
+             return false;
+@@ -840,4 +844,8 @@
+     }
+     String getUserPublicKey() { return userPublicKeyHex; }
+     String getDevicePublicKey() { return devicePublicKeyHex; }
++    void hardwareTestCommand(char c) {
++        if(c=='t')Serial.printf("TEST,status,%d,0,0,0,%u\n",isConnected(),ESP.getFreeHeap());
++    }
++
+ }
+--- a/src/remote_signer.h
++++ b/src/remote_signer.h
+@@ -8,6 +8,7 @@
+ namespace RemoteSigner {
+     // Initialization and cleanup
+     void init();
++    void hardwareTestCommand(char c);
+     void cleanup();
+     
+     // Connection management

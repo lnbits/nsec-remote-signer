@@ -85,61 +85,13 @@ void chacha20_block(struct chacha20_ctx *ctx) {
     }
 }
 
-void chacha20_encrypt(struct chacha20_ctx *ctx, uint8_t *output, const uint8_t *input, size_t length) {
-    if (!output || !input || length == 0) {
-        logInfo("ChaCha20: Invalid parameters");
-        return;
+void chacha20_encrypt(struct chacha20_ctx* ctx,uint8_t* output,const uint8_t* input,size_t length) {
+    if(!output || !input)return;
+    size_t offset=0;
+    while(length) {
+        if(ctx->buffer_used>=64)chacha20_block(ctx);
+        size_t count=std::min(length,64-ctx->buffer_used);
+        for(size_t i=0;i<count;++i)output[offset+i]=input[offset+i]^ctx->buffer[ctx->buffer_used+i];
+        ctx->buffer_used+=count;offset+=count;length-=count;
     }
-    
-    logInfo("ChaCha20 processing length: " + String(length));
-    size_t total_processed = 0;
-    
-    // Log first few bytes of input
-    String inputHex;
-    for(size_t i = 0; i < std::min(length, (size_t)16); i++) {
-        char hex[3];
-        snprintf(hex, sizeof(hex), "%02x", input[i]);
-        inputHex += hex;
-    }
-    logInfo("First bytes of input: " + inputHex);
-    
-    while (length > 0) {
-        // Generate new block if needed
-        if (ctx->buffer_used >= 64) {
-            logInfo("Generating new block at offset: " + String(total_processed));
-            chacha20_block(ctx);
-        }
-        
-        // Calculate how many bytes we can process from current block
-        size_t available = 64 - ctx->buffer_used;
-        size_t use = length > available ? available : length;
-        
-        logInfo("Processing block of size: " + String(use) + 
-                " at offset: " + String(total_processed) + 
-                " buffer_used: " + String(ctx->buffer_used) +
-                " remaining: " + String(length));
-        
-        // XOR the input with the keystream
-        for (size_t i = 0; i < use; i++) {
-            output[total_processed + i] = input[total_processed + i] ^ 
-                                        ctx->buffer[ctx->buffer_used + i];
-        }
-        
-        // Log a few bytes of output after each block
-        if (total_processed < 16) {
-            String outputHex;
-            for(size_t i = total_processed; i < std::min(total_processed + use, (size_t)16); i++) {
-                char hex[3];
-                snprintf(hex, sizeof(hex), "%02x", output[i]);
-                outputHex += hex;
-            }
-            logInfo("Output bytes at " + String(total_processed) + ": " + outputHex);
-        }
-        
-        ctx->buffer_used += use;
-        length -= use;
-        total_processed += use;
-    }
-    
-    logInfo("ChaCha20 completed, total processed: " + String(total_processed));
-} 
+}
