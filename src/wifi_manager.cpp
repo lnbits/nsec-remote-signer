@@ -1,3 +1,4 @@
+#include "ui_layout.h"
 #include "wifi_manager.h"
 #include "ui_updates.h"
 #include "wifi_recovery.h"
@@ -425,6 +426,7 @@ namespace WiFiManager {
                         Serial.println(item_text);
                         
                         lv_obj_t* list_btn = lv_list_add_btn(UI::getWiFiList(), NULL, item_text.c_str());
+                        Layout::wrapListRow(list_btn);
                         lv_obj_add_event_cb(list_btn, connectEventHandler, LV_EVENT_CLICKED, (void*)(uintptr_t)i);
                         
                         // Style the list button - transparent background with white text

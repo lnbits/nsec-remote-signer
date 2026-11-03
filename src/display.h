@@ -22,6 +22,7 @@ namespace Display {
     void init();
     void cleanup();
     void setRotation(int rotation);
+    int getRotation();
     
     // Power management
     void turnOffBacklight();

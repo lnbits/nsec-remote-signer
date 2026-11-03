@@ -1,6 +1,7 @@
 #include "settings.h"
 #include "pin_keypad.h"
 #include "app.h"
+#include "ui_layout.h"
 #include <Arduino.h>
 
 #include "ui.h"
@@ -190,7 +191,7 @@ namespace Settings {
         pin_current_textarea = lv_textarea_create(pin_management_screen);
         lv_textarea_set_password_mode(pin_current_textarea, true);
         lv_textarea_set_one_line(pin_current_textarea, true);
-        lv_obj_set_size(pin_current_textarea, 120, 40);
+        lv_obj_set_size(pin_current_textarea, lv_pct(100), 40);
         lv_obj_align(pin_current_textarea, LV_ALIGN_TOP_RIGHT, -20, 70);
         lv_obj_add_event_cb(pin_current_textarea, pinCurrentKBEventHandler, LV_EVENT_CLICKED, NULL);
         
@@ -203,7 +204,7 @@ namespace Settings {
         pin_new_textarea = lv_textarea_create(pin_management_screen);
         lv_textarea_set_password_mode(pin_new_textarea, true);
         lv_textarea_set_one_line(pin_new_textarea, true);
-        lv_obj_set_size(pin_new_textarea, 120, 40);
+        lv_obj_set_size(pin_new_textarea, lv_pct(100), 40);
         lv_obj_align(pin_new_textarea, LV_ALIGN_TOP_RIGHT, -20, 130);
         lv_obj_add_event_cb(pin_new_textarea, pinNewKBEventHandler, LV_EVENT_CLICKED, NULL);
         
@@ -216,7 +217,7 @@ namespace Settings {
         pin_verify_textarea = lv_textarea_create(pin_management_screen);
         lv_textarea_set_password_mode(pin_verify_textarea, true);
         lv_textarea_set_one_line(pin_verify_textarea, true);
-        lv_obj_set_size(pin_verify_textarea, 120, 40);
+        lv_obj_set_size(pin_verify_textarea, lv_pct(100), 40);
         lv_obj_align(pin_verify_textarea, LV_ALIGN_TOP_RIGHT, -20, 190);
         lv_obj_add_event_cb(pin_verify_textarea, pinVerifyKBEventHandler, LV_EVENT_CLICKED, NULL);
         
@@ -254,6 +255,9 @@ namespace Settings {
                 lv_obj_add_flag(pin_keyboard, LV_OBJ_FLAG_HIDDEN);
             }
         }, LV_EVENT_ALL, NULL);
+        Layout::column(pin_management_screen, 10);
+        Layout::bindKeyboard(pin_keyboard, pin_management_screen);
+
     }
     
     void hidePinManagementScreen() {
@@ -289,7 +293,7 @@ namespace Settings {
         pin_verification_textarea = lv_textarea_create(pin_verification_screen);
         lv_textarea_set_password_mode(pin_verification_textarea, true);
         lv_textarea_set_one_line(pin_verification_textarea, true);
-        lv_obj_set_size(pin_verification_textarea, 200, 50);
+        lv_obj_set_size(pin_verification_textarea, lv_pct(100), 50);
         lv_obj_align(pin_verification_textarea, LV_ALIGN_TOP_MID, 0, 80);
         lv_obj_add_event_cb(pin_verification_textarea, pinVerificationKBEventHandler, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(pin_verification_textarea, [](lv_event_t *e) {
@@ -369,6 +373,9 @@ namespace Settings {
                 lv_obj_add_flag(pin_verification_keyboard, LV_OBJ_FLAG_HIDDEN);
             }
         }, LV_EVENT_ALL, NULL);
+        Layout::column(pin_verification_screen, 10);
+        Layout::bindKeyboard(pin_verification_keyboard, pin_verification_screen);
+
     }
     
     // PIN event handlers
@@ -499,7 +506,7 @@ namespace Settings {
         pin_verification_qr_textarea = lv_textarea_create(pin_verification_qr_screen);
         lv_textarea_set_password_mode(pin_verification_qr_textarea, true);
         lv_textarea_set_one_line(pin_verification_qr_textarea, true);
-        lv_obj_set_size(pin_verification_qr_textarea, 200, 50);
+        lv_obj_set_size(pin_verification_qr_textarea, lv_pct(100), 50);
         lv_obj_align(pin_verification_qr_textarea, LV_ALIGN_TOP_MID, 0, 80);
         lv_obj_add_event_cb(pin_verification_qr_textarea, pinVerificationQRKBEventHandler, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(pin_verification_qr_textarea, [](lv_event_t *e) {
@@ -585,6 +592,9 @@ namespace Settings {
                 lv_obj_add_flag(pin_verification_qr_keyboard, LV_OBJ_FLAG_HIDDEN);
             }
         }, LV_EVENT_ALL, NULL);
+        Layout::column(pin_verification_qr_screen, 10);
+        Layout::bindKeyboard(pin_verification_qr_keyboard, pin_verification_qr_screen);
+
     }
     
     void pinVerificationQRKBEventHandler(lv_event_t *e) {

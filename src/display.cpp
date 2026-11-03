@@ -1,6 +1,7 @@
 #include "display.h"
 #include "app.h"
 #include <Arduino.h>
+#include <Preferences.h>
 
 // Forward declarations for external UI elements from ui.cpp
 namespace UI {
@@ -20,6 +21,8 @@ namespace Display {
     static const uint16_t screenHeight = TFT_HEIGHT;
     static lv_disp_draw_buf_t draw_buf;
     static lv_color_t *buf1 = nullptr;
+    static lv_disp_t *display = nullptr;
+    static uint8_t current_rotation = TFT_rot;
     
     // Touch coordinates
     static int32_t last_x = 0, last_y = 0;
@@ -36,6 +39,11 @@ namespace Display {
 
     void init() {
         Serial.println("=== Initializing ArduinoGFX display ===");
+        Preferences preferences;
+        if (preferences.begin("display", true)) {
+            current_rotation = preferences.getUChar("rotation", TFT_rot) % 4;
+            preferences.end();
+        }
         
         try {
             // Initialize ArduinoGFX display
@@ -44,7 +52,8 @@ namespace Display {
             Serial.println("Creating display...");
             g = new Arduino_AXS15231B(bus, GFX_NOT_DEFINED, 0, false, TFT_res_W, TFT_res_H);
             Serial.println("Creating canvas...");
-            gfx = new Arduino_Canvas(TFT_res_W, TFT_res_H, g, 0, 0, TFT_rot);
+            gfx = new Arduino_Canvas(TFT_res_W, TFT_res_H, g, 0, 0, current_rotation);
+            touch.setRotation(current_rotation);
             
             Serial.println("Starting display...");
             if (!gfx->begin(40000000UL)) {
@@ -126,9 +135,23 @@ namespace Display {
     }
     
     void setRotation(int rotation) {
-        // ArduinoGFX rotation is set during Canvas creation
-        // For runtime rotation changes, would need to recreate canvas
-        Serial.printf("Rotation set to: %d\n", rotation);
+        if (!gfx || !display) return;
+        current_rotation = ((rotation % 4) + 4) % 4;
+        gfx->setRotation(current_rotation);
+        touch.setRotation(current_rotation);
+        display->driver->hor_res = gfx->width();
+        display->driver->ver_res = gfx->height();
+        lv_disp_drv_update(display, display->driver);
+        lv_obj_invalidate(lv_scr_act());
+        Preferences preferences;
+        if (preferences.begin("display", false)) {
+            preferences.putUChar("rotation", current_rotation);
+            preferences.end();
+        }
+    }
+
+    int getRotation() {
+        return current_rotation;
     }
     
     void setupLVGL() {
@@ -148,11 +171,11 @@ namespace Display {
         // Setup & Initialize the display device driver
         static lv_disp_drv_t disp_drv;
         lv_disp_drv_init(&disp_drv);
-        disp_drv.hor_res = screenWidth;
-        disp_drv.ver_res = screenHeight;
+        disp_drv.hor_res = gfx->width();
+        disp_drv.ver_res = gfx->height();
         disp_drv.flush_cb = displayFlush;
         disp_drv.draw_buf = &draw_buf;
-        lv_disp_drv_register(&disp_drv);
+        display = lv_disp_drv_register(&disp_drv);
 
         // Setup & Initialize the input device driver
         static lv_indev_drv_t indev_drv;
@@ -184,7 +207,18 @@ namespace Display {
         uint32_t w = lv_area_get_width(area);
         uint32_t h = lv_area_get_height(area);
 
-        gfx->draw16bitRGBBitmap(area->x1, area->y1, (uint16_t *)color_p, w, h);
+        if (current_rotation & 1) {
+            // GFX 1.4.7's rotated bitmap helpers have edge offset errors.
+            // Its pixel rotation uses the correct width/height minus one.
+            for (uint32_t y = 0; y < h; ++y) {
+                for (uint32_t x = 0; x < w; ++x) {
+                    gfx->writePixelPreclipped(area->x1 + x, area->y1 + y,
+                                             color_p[y * w + x].full);
+                }
+            }
+        } else {
+            gfx->draw16bitRGBBitmap(area->x1, area->y1, (uint16_t *)color_p, w, h);
+        }
         // Compose all LVGL rectangles before transferring the complete canvas.
         // Direct partial panel transfers produced corrupted output on this board.
         if (lv_disp_flush_is_last(disp)) gfx->flush();
