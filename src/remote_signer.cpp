@@ -450,7 +450,10 @@ namespace RemoteSigner
             if(choice)submitJob(job);
             else {submitError(job->requestId,"User denied signing",job->peer);delete job;}
         };
-        UI::showConfirmationDialog("Sign event?", "Client: "+String(requestingPubKey).substring(0,12)+
+        String clientName = getClientName(requestingPubKey);
+        String clientIdentity = clientName.isEmpty() ? String() : "Client name: " + clientName + "\n";
+        clientIdentity += "Client key: " + String(requestingPubKey).substring(0,12);
+        UI::showConfirmationDialog("Sign event?", clientIdentity+
             "...\nKind: "+String(kind)+"\nAlways: this client + kind\nContent preview:\n"+job->data.substring(0,100)+
             (job->data.length()>100?"\n[Truncated]":""),[finish](bool approved){finish(approved?1:0);},
             "Always approve",[finish](){finish(2);});
