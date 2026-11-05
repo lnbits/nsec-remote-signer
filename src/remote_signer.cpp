@@ -453,6 +453,9 @@ namespace RemoteSigner
         String clientName = getClientName(requestingPubKey);
         String clientIdentity = clientName.isEmpty() ? String() : "Client name: " + clientName + "\n";
         clientIdentity += "Client key: " + String(requestingPubKey).substring(0,12);
+        // Manual signing approvals must be visible regardless of the automatic-wake preference.
+        Display::turnOnBacklight();
+        Display::resetBacklightTimeout();
         UI::showConfirmationDialog("Sign event?", clientIdentity+
             "...\nKind: "+String(kind)+"\nAlways: this client + kind\nContent preview:\n"+job->data.substring(0,100)+
             (job->data.length()>100?"\n[Truncated]":""),[finish](bool approved){finish(approved?1:0);},

@@ -108,7 +108,7 @@ inline Device device(bool wake, unsigned rotation, lv_event_cb_t back,
                      lv_event_cb_t toggle, lv_event_cb_t rotate,
                      lv_event_cb_t password, lv_event_cb_t pin) {
     Device result{page("Device Settings", back), nullptr, nullptr};
-    Row wakeRow = row(result.page.body, "Wake screen on signing", "When off, touch to wake.", nullptr, nullptr, 64);
+    Row wakeRow = row(result.page.body, "Wake screen on signing", "Signing approvals always wake.", nullptr, nullptr, 64);
     result.wake = lv_switch_create(wakeRow.object);
     lv_obj_set_size(result.wake, 44, 24);
     lv_obj_set_ext_click_area(result.wake, 10);
