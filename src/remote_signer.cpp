@@ -10,6 +10,7 @@
 #include <deque>
 #include "client_policy.h"
 #include "client_policy_json.h"
+#include "client_metadata.h"
 #include "settings.h"
 #include "ui.h"
 #include "app.h"
@@ -274,7 +275,7 @@ namespace RemoteSigner
     }
     static bool persistClientPolicies();
     static bool rememberKindApproval(CryptoWorker::Job* job);
-    static bool authorizeClient(const String& peer,bool automatic);
+    static bool authorizeClient(const String& peer,bool automatic,const String& name = "");
     static CryptoWorker::Job* newJob(CryptoWorker::Operation operation, const String& peer) {
         auto* job = new (std::nothrow) CryptoWorker::Job;
         if (!job) return nullptr;
@@ -375,15 +376,22 @@ namespace RemoteSigner
 
         Serial.println("RemoteSigner::handleConnect() - Connect request from: " + requestingPubKey);
 
+        String name = ClientMetadata::name(doc["params"][3]).c_str();
         if (isClientAuthorized(requestingPubKey.c_str()))
         {
+            int index = clients.find(requestingPubKey.c_str());
+            auto previous = clients.entries[index];
+            if (clients.connected(requestingPubKey.c_str(), name.c_str(), getUnixTimestamp()) && !persistClientPolicies()) {
+                clients.entries[index] = previous;
+                UI::showErrorToast("Could not save client details");
+            }
             sendConnectResponse(requestId, secret, requestingPubKey);
             return;
         }
 
         // New clients always choose their signing policy on the device, even
         // when the transport pairing secret is valid. Existing clients keep access.
-        promptUserForAuthorization(requestingPubKey, requestId, secret);
+        promptUserForAuthorization(requestingPubKey, requestId, secret, name);
     }
 
     void handleSignEvent(DynamicJsonDocument &doc, const char *requestingPubKey)
@@ -489,25 +497,26 @@ namespace RemoteSigner
     void sendConnectResponse(const String& id,const String&,const String& peer) {
         submitReply(id,"ack",peer,Relay::Completion::Connect);
     }
-    bool promptUserForAuthorization(const String& peer,const String& id,const String&) {
+    bool promptUserForAuthorization(const String& peer,const String& id,const String&,const String& name) {
         auto* job=newJob(CryptoWorker::Operation::Reply,peer);
         if(!job)return false;
         job->requestId=id;job->data="ack";job->completion=Relay::Completion::Connect;
         approval.reset(job);approvalStarted=millis();const uint32_t token=++approvalToken;
-        auto finish=[token](int choice) {
+        auto finish=[token,name](int choice) {
             if(token!=approvalToken || !approval)return;
             auto* job=approval.release();
             if(job->generation!=RelayWorker::generation() || job->identity!=identityGeneration || job->permission!=permissionRevision || !isConnected()) {delete job;return;}
-            if(choice && authorizeClient(job->peer,choice==2))submitJob(job);
+            if(choice && authorizeClient(job->peer,choice==2,name))submitJob(job);
             else {submitError(job->requestId,choice?"Client policy could not be saved":"Connection denied",job->peer);delete job;}
         };
-        UI::showConfirmationDialog("Connect client?","Client: "+peer.substring(0,16)+
+        UI::showConfirmationDialog("Connect client?",(name.isEmpty() ? String() : "Client name: "+name+"\n")+"Client key: "+peer.substring(0,16)+
             "...\n\nChoose how events are approved.",[finish](bool approved){finish(approved?1:0);},
             "Approve all events",[finish](){finish(2);},"Pair (ask each time)");return false;
     }
-    static bool authorizeClient(const String& peer,bool automatic) {
+    static bool authorizeClient(const String& peer,bool automatic,const String& name) {
         if(clients.find(peer.c_str())>=0)return true;
         if(!clients.add(peer.c_str(),automatic)) {UI::showErrorToast("Client limit reached");return false;}
+        clients.connected(peer.c_str(), name.c_str(), getUnixTimestamp());
         if(persistClientPolicies())return true;
         clients.remove(peer.c_str());UI::showErrorToast("Client policy save failed; pairing denied");return false;
     }
@@ -534,9 +543,12 @@ namespace RemoteSigner
     bool getClientAutomatic(const String& key) {int i=clients.find(key.c_str());return i>=0 && clients.entries[i].automatic;}
     String getClientKinds(const String& key) {int i=clients.find(key.c_str());return i>=0?clients.entries[i].kinds.c_str():"";}
     String getClientAutomaticKinds(const String& key) {int i=clients.find(key.c_str());return i>=0?clients.entries[i].automaticKinds.c_str():"";}
-    bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds) {
+    String getClientName(const String& key) {int i=clients.find(key.c_str());return i>=0?clients.entries[i].name.c_str():"";}
+    uint32_t getClientConnectedAt(const String& key) {int i=clients.find(key.c_str());return i>=0?clients.entries[i].connectedAt:0;}
+    bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds,const String* name) {
         int i=clients.find(key.c_str());if(i<0 || !ClientPolicies::parseKinds(kinds.c_str(),0) || !ClientPolicies::parseKinds(automaticKinds.c_str(),0))return false;
         auto previous=clients.entries[i];
+        if (name && !clients.rename(key.c_str(), name->c_str())) return false;
         clients.entries[i].automatic=automatic;clients.entries[i].kinds=kinds.c_str();
         clients.entries[i].automaticKinds=automaticKinds.c_str();
         if(persistClientPolicies()) {invalidatePermissions();return true;}

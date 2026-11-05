@@ -26,7 +26,8 @@ Checks cover live resizing through all four orientations, device rows fitting
 without scrolling, fixed headers during parent-list scrolling, long WiFi status
 text, active AP details, password editor controls staying above the keyboard,
 keyboard Done/Cancel not invoking Save, and the firmware save/rollback handlers.
-Client detail checks cover field focus, numeric/comma entry, keyboard reuse,
+Client detail checks cover editable names and text/numeric keyboard switching,
+first-connection dates, field focus, numeric/comma entry, keyboard reuse,
 disabled automatic-kind fields, and fixed actions. Device Information previews
 include wrapped relay URLs and full public keys. Pressed-row previews check that
 text containers stay transparent. Storage checks compile the actual

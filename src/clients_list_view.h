@@ -1,7 +1,20 @@
 #pragma once
 #include "settings_view.h"
+#include <string>
 
 namespace ClientsListView {
+inline SettingsView::Row clientRow(lv_obj_t* body, const char* name, const char* key,
+                                   const char* connected, const char* status) {
+    std::string primary = name[0] ? name : std::string(key).substr(0, 16) + "...";
+    std::string detail = std::string(connected) + "\n";
+    if (name[0]) detail += std::string(key).substr(0, 8) + "... / ";
+    detail += status;
+    auto row = SettingsView::row(body, primary.c_str(), detail.c_str(), LV_SYMBOL_RIGHT, nullptr, 64);
+    lv_label_set_long_mode(row.text, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(row.text, 19);
+    return row;
+}
+
 inline unsigned pageSize(unsigned count) {
     int height = lv_disp_get_ver_res(nullptr) - 56 - 16;
     unsigned withoutFooter = height > 0 ? unsigned(height / 64) : 1;

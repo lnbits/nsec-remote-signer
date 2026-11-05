@@ -11,9 +11,10 @@ struct Detail {
     lv_obj_t* automaticKinds;
     lv_obj_t* keyboard;
     lv_obj_t* save;
+    lv_obj_t* name;
 };
 
-inline lv_obj_t* kindsField(lv_obj_t* body, const char* title, const char* help, const char* value) {
+inline lv_obj_t* kindsField(lv_obj_t* body, const char* title, const char* help, const char* value, bool name = false) {
     lv_obj_t* group = lv_obj_create(body);
     SettingsView::plain(group);
     lv_obj_set_size(group, lv_pct(100), LV_SIZE_CONTENT);
@@ -30,9 +31,10 @@ inline lv_obj_t* kindsField(lv_obj_t* body, const char* title, const char* help,
     auto* field = lv_textarea_create(group);
     lv_obj_set_size(field, lv_pct(100), 44);
     lv_textarea_set_one_line(field, true);
-    lv_textarea_set_accepted_chars(field, "0123456789,");
-    lv_textarea_set_max_length(field, 191);
-    lv_textarea_set_placeholder_text(field, "e.g. 1,7,30023");
+    if (!name) lv_textarea_set_accepted_chars(field, "0123456789,");
+    lv_textarea_set_max_length(field, name ? 64 : 191);
+    lv_textarea_set_placeholder_text(field, name ? "Client name" : "e.g. 1,7,30023");
+    if (name) lv_obj_set_user_data(field, (void*)1);
     lv_textarea_set_text(field, value);
     lv_obj_set_style_text_font(field, &lv_font_montserrat_16, 0);
     lv_obj_set_style_bg_color(field, lv_color_hex(0x262626), 0);
@@ -59,8 +61,11 @@ inline void hideKeyboard(lv_obj_t* keyboard) {
 
 inline Detail detail(const char* key, bool automatic, const char* kinds, const char* approved,
                      lv_event_cb_t back, lv_event_cb_t save,
-                     lv_event_cb_t reset, lv_event_cb_t revoke) {
-    Detail result{SettingsView::page("Client details", back), nullptr, nullptr, nullptr, nullptr, nullptr};
+                     lv_event_cb_t reset, lv_event_cb_t revoke, const char* name = "", const char* connected = "Date unknown") {
+    Detail result{SettingsView::page("Client details", back), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    result.name = kindsField(result.page.body, "Client name", "Edits override the client-reported name.", name, true);
+    auto* date = SettingsView::label(result.page.body, connected, true);
+    lv_obj_set_width(date, lv_pct(100));
     auto* keyCaption = SettingsView::label(result.page.body, "Public key", true);
     lv_obj_set_width(keyCaption, lv_pct(100));
     auto* identity = SettingsView::label(result.page.body, key, true);
@@ -119,7 +124,7 @@ inline Detail detail(const char* key, bool automatic, const char* kinds, const c
         auto* field = lv_keyboard_get_textarea(keyboard);
         if (field && lv_obj_has_state(field, LV_STATE_DISABLED)) hideKeyboard(keyboard);
     }, LV_EVENT_VALUE_CHANGED, result.keyboard);
-    for (auto* field : {result.kinds, result.automaticKinds}) {
+    for (auto* field : {result.name, result.kinds, result.automaticKinds}) {
         lv_obj_add_event_cb(field, [](lv_event_t* event) {
             auto* keyboard = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
             restoreFieldLabels(lv_keyboard_get_textarea(keyboard));
@@ -132,6 +137,7 @@ inline Detail detail(const char* key, bool automatic, const char* kinds, const c
             lv_obj_add_flag(lv_obj_get_child(group, 0), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(lv_obj_get_child(group, 1), LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_pad_ver(group, 4, 0);
+            lv_keyboard_set_mode(keyboard, lv_obj_get_user_data(field) ? LV_KEYBOARD_MODE_TEXT_LOWER : LV_KEYBOARD_MODE_USER_1);
             lv_keyboard_set_textarea(keyboard, field);
             lv_obj_clear_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
             lv_obj_update_layout(root);

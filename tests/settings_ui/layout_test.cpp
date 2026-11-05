@@ -185,12 +185,24 @@ int main(int argc, char** argv) {
         size(portrait ? 320 : 480, portrait ? 480 : 320);
         const char* key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         const std::string orientation = portrait ? "portrait" : "landscape";
-        auto detail = ClientDetailView::detail(key, false, "1,7,30023", "7", click, click, click, click);
+        auto detail = ClientDetailView::detail(key, false, "1,7,30023", "7", click, click, click, click,
+            "Example client", "Connected 2026-11-05 00:00 UTC");
         lv_obj_update_layout(detail.page.root);
         textFits(detail.page.root);
         inside(detail.save, lv_obj_get_parent(detail.save));
         assert(lv_obj_get_height(lv_obj_get_child(detail.page.root, 0)) == 56);
         render(dir, ("client-" + orientation).c_str());
+        assert(std::string(lv_textarea_get_text(detail.name)) == "Example client");
+        lv_event_send(detail.name, LV_EVENT_CLICKED, nullptr);
+        lv_obj_update_layout(detail.page.root);
+        assert(lv_keyboard_get_mode(detail.keyboard) == LV_KEYBOARD_MODE_TEXT_LOWER);
+        inside(detail.name, detail.page.body);
+        lv_textarea_set_text(detail.name, "My renamed client");
+        render(dir, ("client-name-" + orientation + "-keyboard").c_str());
+        int beforeNameDone = actions;
+        lv_event_send(detail.keyboard, LV_EVENT_READY, nullptr);
+        assert(actions == beforeNameDone); // Done preserves the draft; Save is explicit.
+        assert(std::string(lv_textarea_get_text(detail.name)) == "My renamed client");
         // Opening the same field twice reuses a single keyboard.
         auto* root = detail.page.root;
         const uint32_t count = lv_obj_get_child_cnt(root);
@@ -199,6 +211,7 @@ int main(int argc, char** argv) {
         lv_obj_update_layout(root);
         assert(lv_obj_get_child_cnt(root) == count);
         assert(lv_keyboard_get_textarea(detail.keyboard) == detail.kinds);
+        assert(lv_keyboard_get_mode(detail.keyboard) == LV_KEYBOARD_MODE_USER_1);
         inside(detail.kinds, detail.page.body);
         assert(lv_obj_get_y(lv_obj_get_parent(detail.save)) + 52 <= lv_obj_get_y(detail.keyboard));
         // The keyboard must support commas as well as digits.
@@ -342,7 +355,10 @@ int main(int argc, char** argv) {
             assert(clients.begin == pageIndex * pageSize);
             assert(clients.end <= (pageIndex + 1) * pageSize && clients.end <= 30);
             for (unsigned i = clients.begin; i < clients.end; ++i)
-                SettingsView::row(clients.page.body, "0123456789abcdef...", "Automatic for all allowed kinds", LV_SYMBOL_RIGHT, click, 64);
+                ClientsListView::clientRow(clients.page.body,
+                    i % 2 ? "" : "A client name long enough to need truncation on a narrow display",
+                    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    i % 2 ? "Date unknown" : "Connected 2026-11-05 00:00 UTC", "Ask each time");
             lv_obj_update_layout(clients.page.root);
             textFits(clients.page.root);
             assert(lv_obj_get_scroll_bottom(clients.page.body) <= 0);

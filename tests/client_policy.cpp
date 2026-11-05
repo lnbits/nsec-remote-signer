@@ -1,4 +1,6 @@
 #include "../src/client_policy_json.h"
+#include "../src/client_metadata.h"
+#include "../src/client_display.h"
 #include <cassert>
 #include <iostream>
 int main() {
@@ -42,5 +44,75 @@ int main() {
     clients=ClientPolicies{};assert(clients.add(key));
     for(unsigned i=0;i<32;++i)assert(clients.approveKind(key,i));
     assert(!clients.approveKind(key,32) && clients.entries[0].kinds.empty() && !clients.entries[0].automatic);
+    // NIP-46 metadata is JSON inside params[3], never a permissions value.
+    DynamicJsonDocument request(8192);
+    auto params = request.createNestedArray("params");
+    params.add(key); params.add(""); params.add("");
+    params.add("{\"name\":\"Test Client\",\"url\":\"https://example.com\",\"image\":\"https://example.com/icon.png\"}");
+    assert(ClientMetadata::name(request["params"][3]) == "Test Client");
+    assert(ClientMetadata::name(request["params"][2]).empty());
+    for (const auto& invalid : {"{", "[]", "null", "{}", "{\"name\":42}", "{\"name\":\"Line\\nBreak\"}",
+                                "{\"name\":\"Null\\u0000Suffix\"}"}) {
+        request["params"][3] = invalid;
+        assert(ClientMetadata::name(request["params"][3]).empty());
+    }
+    request["params"][3] = 17;
+    assert(ClientMetadata::name(request["params"][3]).empty());
+    request["params"].as<JsonArray>().remove(3);
+    assert(ClientMetadata::name(request["params"][3]).empty());
+    std::string maxName(64, 'N');
+    std::string maxMetadata = "{\"name\":\"" + maxName + "\"}";
+    request["params"][3] = maxMetadata;
+    assert(ClientMetadata::name(request["params"][3]) == maxName);
+    request["params"][3] = "{\"name\":\"" + std::string(65, 'N') + "\"}";
+    assert(ClientMetadata::name(request["params"][3]).empty());
+    request["params"][3] = std::string(4097, 'x');
+    assert(ClientMetadata::name(request["params"][3]).empty());
+
+    clients = ClientPolicies{}; assert(clients.add(key, false, "1", ""));
+    assert(!clients.connected(other, "Unknown client", 1793836800));
+    assert(clients.find(other) == -1);
+    assert(clients.connected(key, "Test Client", 1793836800));
+    assert(clients.entries[0].name == "Test Client" && clients.entries[0].connectedAt == 1793836800);
+    assert(!clients.automaticFor(key, 1) && !clients.allows(key, 2)); // Metadata cannot grant access.
+    assert(clients.connected(key, "Updated Client", 1793923200));
+    assert(clients.entries[0].connectedAt == 1793836800); // First connection is stable.
+    assert(clients.rename(key, "My client"));
+    assert(!clients.connected(key, "Remote rename", 1794009600));
+    assert(clients.entries[0].name == "My client" && clients.entries[0].nameEdited);
+    assert(!clients.rename(key, std::string(65, 'x')));
+    assert(!clients.rename(key, "Line\nBreak"));
+    ClientPolicyStorage::write(doc, clients);
+    assert(!doc.overflowed());
+    encoded.clear(); serializeJson(doc, encoded);
+    doc.clear(); assert(!deserializeJson(doc, encoded));
+    assert(ClientPolicyStorage::read(doc, loaded));
+    assert(loaded.entries[0].name == "My client" && loaded.entries[0].nameEdited);
+    assert(loaded.entries[0].connectedAt == 1793836800);
+    assert(!loaded.automaticFor(key, 1) && !loaded.allows(key, 2));
+    assert(loaded.rename(key, ""));
+    assert(!loaded.connected(key, "Must not replace cleared name", 1794009600));
+    assert(loaded.entries[0].name.empty());
+    // Old structured and legacy records retain their permissions and unknown dates.
+    for (const char* field : {"name", "name_edited", "connected_at"}) doc[0].remove(field);
+    assert(ClientPolicyStorage::read(doc, loaded));
+    assert(loaded.entries[0].name.empty() && loaded.entries[0].connectedAt == 0);
+    assert(loaded.connected(key, "Legacy client", 1793923200));
+    assert(loaded.entries[0].connectedAt == 1793923200);
+    assert(ClientDisplay::connectedDate(0) == "Date unknown");
+    assert(ClientDisplay::connectedDate(1793836800) == "Connected 2026-11-05 00:00 UTC");
+    assert(ClientDisplay::connectedDate(1793836800 + 14 * 3600 + 23 * 60) == "Connected 2026-11-05 14:23 UTC");
+    // Full-capacity client records still fit the existing NVS JSON allocation.
+    clients = ClientPolicies{};
+    std::string kinds = "65535"; for (unsigned i=1;i<32;++i) kinds += ",65535";
+    for (unsigned i=0;i<30;++i) {
+        std::string peer(64,'0'); peer[62]="0123456789abcdef"[i/16]; peer[63]="0123456789abcdef"[i%16];
+        assert(clients.add(peer, false, kinds, kinds));
+        assert(clients.connected(peer, maxName, 1793836800));
+    }
+    ClientPolicyStorage::write(doc, clients);
+    assert(!doc.overflowed());
+    assert(ClientPolicyStorage::read(doc, loaded) && loaded.count == 30);
+    assert(loaded.entries[29].name == maxName);
     std::cout<<"PASS: client policy, legacy/structured migration, JSON persistence, kind isolation, restriction precedence and reset\n";
 }

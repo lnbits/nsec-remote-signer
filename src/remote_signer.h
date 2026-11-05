@@ -61,7 +61,7 @@ namespace RemoteSigner {
     
     // Client authorization management
     bool isClientAuthorized(const char* clientPubKey);
-    bool promptUserForAuthorization(const String& requestingNpub, const String& requestId, const String& secret);
+    bool promptUserForAuthorization(const String& requestingNpub, const String& requestId, const String& secret, const String& name = "");
     void addAuthorizedClient(const char* clientPubKey);
     bool checkClientIsAuthorized(const char* clientPubKey, const char* secret);
     void clearAllAuthorizedClients();
@@ -71,7 +71,9 @@ namespace RemoteSigner {
     bool getClientAutomatic(const String& key);
     String getClientKinds(const String& key);
     String getClientAutomaticKinds(const String& key);
-    bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds = "");
+    String getClientName(const String& key);
+    uint32_t getClientConnectedAt(const String& key);
+    bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds = "",const String* name = nullptr);
     bool revokeClient(const String& key);
 
     // Device keypair generation (internal use)

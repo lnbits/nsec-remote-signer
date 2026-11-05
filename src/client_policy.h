@@ -6,10 +6,34 @@
 // Main-task owned. Exact identifiers; fail closed on malformed restrictions.
 class ClientPolicies {
 public:
-    static constexpr size_t CAPACITY=30, MAX_KINDS=32;
-    struct Client { std::string key, kinds, automaticKinds; bool automatic=false; };
+    static constexpr size_t CAPACITY=30, MAX_KINDS=32, MAX_NAME_BYTES=64;
+    struct Client {
+        std::string key, kinds, automaticKinds, name;
+        bool automatic=false, nameEdited=false;
+        uint32_t connectedAt=0;
+    };
     std::array<Client,CAPACITY> entries{};
     size_t count=0;
+    static bool validName(const std::string& name) {
+        if (name.size() > MAX_NAME_BYTES) return false;
+        for (unsigned char c : name) if (c < 32 || c == 127) return false;
+        return true;
+    }
+    bool connected(const std::string& key, const std::string& name, uint32_t timestamp) {
+        int i = find(key); if (i < 0) return false;
+        auto& client = entries[i];
+        bool changed = false;
+        if (!client.nameEdited && !name.empty() && validName(name) && client.name != name) {
+            client.name = name; changed = true;
+        }
+        if (!client.connectedAt && timestamp) { client.connectedAt = timestamp; changed = true; }
+        return changed;
+    }
+    bool rename(const std::string& key, const std::string& name) {
+        int i = find(key); if (i < 0 || !validName(name)) return false;
+        if (entries[i].name != name) { entries[i].name = name; entries[i].nameEdited = true; }
+        return true;
+    }
     static bool validKey(const std::string& key) {
         if(key.size()!=64) return false;
         for(char c:key) if(!((c>='0'&&c<='9')||(c>='a'&&c<='f'))) return false;

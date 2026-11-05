@@ -15,6 +15,7 @@
 #include "settings_actions.h"
 #include "client_detail_view.h"
 #include "client_policy.h"
+#include "client_display.h"
 #include "device_info_view.h"
 #include "settings_form_view.h"
 #include "clients_list_view.h"
@@ -59,7 +60,7 @@ namespace UI {
 
     static unsigned clients_page = 0;
     static String editingClient;
-    static lv_obj_t *clientAuto = nullptr, *clientKinds = nullptr, *clientAutomaticKinds = nullptr;
+    static lv_obj_t *clientAuto = nullptr, *clientKinds = nullptr, *clientAutomaticKinds = nullptr, *clientName = nullptr;
 
     // Signing modal elements
     static lv_obj_t* signing_modal = NULL;
@@ -100,6 +101,7 @@ namespace UI {
         wifi_password_keyboard = nullptr;
         rotation_value_label = NULL;
         clientAuto = nullptr;
+        clientName = nullptr;
         clientKinds = nullptr;
         clientAutomaticKinds = nullptr;
         toast_container = NULL;
@@ -346,18 +348,23 @@ namespace UI {
                 App::resetActivityTimer();
                 String kinds(lv_textarea_get_text(clientKinds));
                 String approved(lv_textarea_get_text(clientAutomaticKinds));
+                String name(lv_textarea_get_text(clientName));
+                if (!ClientPolicies::validName(name.c_str())) {
+                    showErrorToast("Name is too long or contains unsupported characters");
+                    return;
+                }
                 if (!ClientPolicies::parseKinds(kinds.c_str(), 0) ||
                     !ClientPolicies::parseKinds(approved.c_str(), 0)) {
                     showErrorToast("Use comma-separated kinds from 0 to 65535 (up to 32)");
                     return;
                 }
                 if (!RemoteSigner::setClientPolicy(editingClient,
-                    lv_obj_has_state(clientAuto, LV_STATE_CHECKED), kinds, approved)) {
-                    showErrorToast("Could not save client permissions");
+                    lv_obj_has_state(clientAuto, LV_STATE_CHECKED), kinds, approved, &name)) {
+                    showErrorToast("Could not save client settings");
                     return;
                 }
                 loadScreen(SCREEN_CLIENTS);
-                showSuccessToast("Client permissions saved");
+                showSuccessToast("Client settings saved");
             },
             [](lv_event_t*) {
                 App::resetActivityTimer();
@@ -386,8 +393,10 @@ namespace UI {
                         if (saved) showSuccessToast("Client revoked");
                         else showErrorToast("Revoked for this session; settings save failed");
                     });
-            });
+            }, RemoteSigner::getClientName(key).c_str(),
+            ClientDisplay::connectedDate(RemoteSigner::getClientConnectedAt(key)).c_str());
         clientAuto = view.automatic;
+        clientName = view.name;
         clientKinds = view.kinds;
         clientAutomaticKinds = view.automaticKinds;
     }
@@ -411,10 +420,11 @@ namespace UI {
         clients_page = list.index;
         for (unsigned i = list.begin; i < list.end; ++i) {
             String key = RemoteSigner::getClientKey(i);
-            String title = key.substring(0, 16) + "...";
-            const char* status = RemoteSigner::getClientAutomatic(key) ? "Automatic for all allowed kinds" :
-                (RemoteSigner::getClientAutomaticKinds(key).isEmpty() ? "Ask each time" : "Automatic for saved kinds");
-            auto row = SettingsView::row(list.page.body, title.c_str(), status, LV_SYMBOL_RIGHT, nullptr, 64);
+            String name = RemoteSigner::getClientName(key);
+            const char* status = RemoteSigner::getClientAutomatic(key) ? "Automatic" :
+                (RemoteSigner::getClientAutomaticKinds(key).isEmpty() ? "Ask each time" : "Saved kinds");
+            auto row = ClientsListView::clientRow(list.page.body, name.c_str(), key.c_str(),
+                ClientDisplay::connectedDate(RemoteSigner::getClientConnectedAt(key)).c_str(), status);
             lv_obj_add_flag(row.object, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_set_style_bg_color(row.object, lv_color_hex(0x282828), LV_STATE_PRESSED);
             lv_obj_add_event_cb(row.object, [](lv_event_t* event) {
