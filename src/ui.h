@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "event_kinds.h"
 #include <lvgl.h>
 
 namespace UI {
@@ -20,7 +21,6 @@ namespace UI {
     void init();
     void cleanup();
 
-    String getReadableEventKind(String eventKind);
     
     // Screen creation functions
     void createSignerStatusScreen();

@@ -151,42 +151,6 @@ namespace UI {
         }
     }
 
-    /**
-     * @brief Get a human-readable description of the event kind.
-     * @param eventKind The kind of the event as a string.
-     * @return A human-readable description of the event kind.
-     */
-    String getReadableEventKind(String eventKind) {
-        if(eventKind == "0") return "Metadata";
-        if(eventKind == "1") return "Note";
-        if(eventKind == "2") return "Recommend Relay";
-        if(eventKind == "3") return "Updated Follows";
-        if(eventKind == "4") return "Encrypted DM";
-        if(eventKind == "5") return "Event Deletion";
-        if(eventKind == "6") return "Repost";
-        if(eventKind == "7") return "Reaction";
-        if(eventKind == "8") return "Badge Award";
-        if(eventKind == "13") return "Giftwrap - Seal";
-        if(eventKind == "21") return "Video Event";
-        if(eventKind == "44") return "Encrypted DM";
-        if(eventKind == "9734") return "Zap Request";
-        if(eventKind == "10012") return "Favorite Relays List";
-        if (eventKind == "9735") return "Zap";
-        if (eventKind == "27235") return "HTTP Authentication";
-        if (eventKind == "24242") return "Media Storage Authentication";
-        if (eventKind == "22242") return "Relay Authentication";
-        if (eventKind == "30023") return "Long-form Content";
-        if (eventKind == "30024") return "Draft Lon-form Content";
-        if(eventKind == "30078") return "Application-specific Data";
-        {
-            /* code */
-        }
-
-
-        return "Kind " + eventKind;
-
-    }
-    
     void createSignerStatusScreen() {
         // Set black background for the main screen
         lv_obj_set_style_bg_color(lv_scr_act(), lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
