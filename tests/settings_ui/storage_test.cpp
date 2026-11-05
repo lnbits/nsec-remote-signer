@@ -1,4 +1,5 @@
 #include "device_settings.h"
+#include "pin_settings.h"
 #include <Preferences.h>
 #include <cassert>
 #include <iostream>
@@ -35,5 +36,22 @@ int main() {
     Preferences::failOpen = Preferences::failWrite = false;
     assert(saveWakeScreenOnSigning(true));
     assert(getAPPassword() == "changed-password");
-    std::cout << "Device settings: defaults, persistence, independent saves and failures passed\n";
+    loadPinSettings();
+    assert(verifyPin("1234"));
+    assert(!verifyPin("wrong"));
+    assert(!setCurrentPin("123"));
+    assert(setCurrentPin("5678"));
+    assert(verifyPin("5678") && !verifyPin("1234"));
+    assert(Preferences::pinStrings.at("pin") == "5678");
+    loadPinSettings();
+    assert(verifyPin("5678"));
+    for (bool opening : {false, true}) {
+        Preferences::failOpen = opening;
+        Preferences::failWrite = !opening;
+        assert(!setCurrentPin("9999"));
+        assert(verifyPin("5678") && !verifyPin("9999"));
+        assert(Preferences::pinStrings.at("pin") == "5678");
+    }
+    Preferences::failOpen = Preferences::failWrite = false;
+    std::cout << "Device/PIN settings: defaults, persistence, independent saves and failures passed\n";
 }

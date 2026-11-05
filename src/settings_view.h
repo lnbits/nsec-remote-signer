@@ -159,6 +159,17 @@ inline lv_obj_t* action(lv_obj_t* parent, const char* text, bool primary, lv_eve
     return button;
 }
 
+inline lv_obj_t* singleActionFooter(Page& page, const char* title, lv_event_cb_t callback) {
+    auto* footer = lv_obj_create(page.root);
+    plain(footer);
+    lv_obj_set_size(footer, lv_pct(100), 52);
+    lv_obj_clear_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_hor(footer, 12, 0);
+    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    return action(footer, title, true, callback);
+}
+
 inline Editor editor(const char* password, lv_event_cb_t cancel, lv_event_cb_t save) {
     Editor result{page("AP password", cancel), nullptr, nullptr, nullptr, nullptr};
     lv_obj_set_style_pad_row(result.page.body, 8, 0);
@@ -208,6 +219,24 @@ inline Editor editor(const char* password, lv_event_cb_t cancel, lv_event_cb_t s
         lv_obj_update_layout(lv_obj_get_parent(keyboard));
         lv_obj_scroll_to_view(lv_event_get_target(event), LV_ANIM_OFF);
     }, LV_EVENT_CLICKED, result.keyboard);
+    return result;
+}
+inline Page confirmation(const char* title, const char* message, const char* action,
+                         lv_event_cb_t cancel, lv_event_cb_t confirm) {
+    Page result = SettingsView::page(title, cancel);
+    auto* explanation = SettingsView::label(result.body, message);
+    lv_obj_set_width(explanation, lv_pct(100));
+    lv_label_set_long_mode(explanation, LV_LABEL_LONG_WRAP);
+    auto* footer = lv_obj_create(result.root);
+    SettingsView::plain(footer);
+    lv_obj_set_size(footer, lv_pct(100), 52);
+    lv_obj_clear_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_hor(footer, 12, 0);
+    lv_obj_set_style_pad_column(footer, 12, 0);
+    lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    SettingsView::action(footer, "Cancel", false, cancel);
+    SettingsView::action(footer, action, true, confirm);
     return result;
 }
 }

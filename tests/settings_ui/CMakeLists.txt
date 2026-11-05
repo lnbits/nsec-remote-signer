@@ -16,7 +16,7 @@ target_include_directories(lvgl_host PUBLIC "${CMAKE_CURRENT_BINARY_DIR}" "${LVG
 add_executable(layout_test layout_test.cpp "${REPO}/src/device_settings.cpp")
 target_include_directories(layout_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" stubs "${REPO}/src")
 target_link_libraries(layout_test PRIVATE lvgl_host)
-add_executable(storage_test storage_test.cpp "${REPO}/src/device_settings.cpp")
+add_executable(storage_test storage_test.cpp "${REPO}/src/device_settings.cpp" "${REPO}/src/pin_settings.cpp")
 target_include_directories(storage_test PRIVATE stubs "${REPO}/src")
 target_compile_options(layout_test PRIVATE -UNDEBUG)
 target_compile_options(storage_test PRIVATE -UNDEBUG)

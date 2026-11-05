@@ -16,6 +16,8 @@
 #include "client_detail_view.h"
 #include "client_policy.h"
 #include "device_info_view.h"
+#include "settings_form_view.h"
+#include "clients_list_view.h"
 
 // Forward declarations for external functions
 extern lv_obj_t* wifi_list;
@@ -51,8 +53,11 @@ namespace UI {
     // Settings screen elements
     static lv_obj_t* ap_password_textarea = NULL;
     
+    static lv_obj_t* wifi_password_field = nullptr;
+    static lv_obj_t* wifi_password_keyboard = nullptr;
     static lv_obj_t* rotation_value_label = NULL;
 
+    static unsigned clients_page = 0;
     static String editingClient;
     static lv_obj_t *clientAuto = nullptr, *clientKinds = nullptr, *clientAutomaticKinds = nullptr;
 
@@ -79,6 +84,7 @@ namespace UI {
     }
     
     void cleanupGlobalPointers() {
+        WiFiManager::setStatusLabel(nullptr);
         WiFiManager::setMainStatusLabel(nullptr);
         RemoteSigner::setStatusLabel(nullptr);
         display_label = NULL;
@@ -90,6 +96,8 @@ namespace UI {
         invoice_overlay = NULL;
         invoice_amount_label = NULL;
         ap_password_textarea = NULL;
+        wifi_password_field = nullptr;
+        wifi_password_keyboard = nullptr;
         rotation_value_label = NULL;
         clientAuto = nullptr;
         clientKinds = nullptr;
@@ -320,7 +328,7 @@ namespace UI {
     
     static void editClient(const String& key);
 
-    static void cancelClientConfirmation(lv_event_t* event) {
+    static void cancelSettingsConfirmation(lv_event_t* event) {
         App::resetActivityTimer();
         lv_obj_t* page = lv_event_get_target(event);
         while (lv_obj_get_parent(page) != lv_scr_act()) page = lv_obj_get_parent(page);
@@ -353,9 +361,9 @@ namespace UI {
             },
             [](lv_event_t*) {
                 App::resetActivityTimer();
-                ClientDetailView::confirmation("Reset approvals",
+                SettingsView::confirmation("Reset approvals",
                     "Clear saved per-kind approvals? Other saved permissions stay the same. Unsaved changes will be discarded.",
-                    "Reset", cancelClientConfirmation, [](lv_event_t*) {
+                    "Reset", cancelSettingsConfirmation, [](lv_event_t*) {
                         App::resetActivityTimer();
                         if (!RemoteSigner::setClientPolicy(editingClient,
                             RemoteSigner::getClientAutomatic(editingClient),
@@ -369,9 +377,9 @@ namespace UI {
             },
             [](lv_event_t*) {
                 App::resetActivityTimer();
-                ClientDetailView::confirmation("Revoke client",
+                SettingsView::confirmation("Revoke client",
                     "Remove this client's authorization? It will need approval to connect again.",
-                    "Revoke", cancelClientConfirmation, [](lv_event_t*) {
+                    "Revoke", cancelSettingsConfirmation, [](lv_event_t*) {
                         App::resetActivityTimer();
                         bool saved = RemoteSigner::revokeClient(editingClient);
                         loadScreen(SCREEN_CLIENTS);
@@ -387,23 +395,35 @@ namespace UI {
     void editClientForTest() {editClient(RemoteSigner::getClientKey(0));}
 #endif
     void createClientsScreen() {
-        lv_obj_t* title=lv_label_create(lv_scr_act());lv_label_set_text(title,"Authorized Clients");lv_obj_align(title,LV_ALIGN_TOP_MID,0,15);
-        lv_obj_t* list=lv_list_create(lv_scr_act());lv_obj_set_size(list,lv_pct(100),lv_disp_get_ver_res(NULL)-125);
-        lv_obj_set_width(list,lv_disp_get_hor_res(NULL)-20);lv_obj_align(list,LV_ALIGN_TOP_MID,0,50);
-        for(int i=0;i<RemoteSigner::getAuthorizedClientCount();++i) {
-            String key=RemoteSigner::getClientKey(i);
-            String text=key.substring(0,16)+"...\n"+(RemoteSigner::getClientAutomatic(key)?"Automatic":RemoteSigner::getClientAutomaticKinds(key).isEmpty()?"Ask each time":"Automatic for saved kinds");
-            lv_obj_t* button=lv_list_add_btn(list,LV_SYMBOL_EDIT,text.c_str());
-            Layout::wrapListRow(button);
-            lv_obj_add_event_cb(button,[](lv_event_t* e) {
-                App::resetActivityTimer();String key=RemoteSigner::getClientKey((intptr_t)lv_event_get_user_data(e));
-                if(!key.isEmpty())editClient(key);
-            },LV_EVENT_CLICKED,(void*)(intptr_t)i);
+        auto list = ClientsListView::page(RemoteSigner::getAuthorizedClientCount(), clients_page,
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                if (clients_page) --clients_page;
+                loadScreen(SCREEN_CLIENTS);
+            },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                if ((clients_page + 1) * ClientsListView::pageSize(RemoteSigner::getAuthorizedClientCount()) < unsigned(RemoteSigner::getAuthorizedClientCount()))
+                    ++clients_page;
+                loadScreen(SCREEN_CLIENTS);
+            });
+        clients_page = list.index;
+        for (unsigned i = list.begin; i < list.end; ++i) {
+            String key = RemoteSigner::getClientKey(i);
+            String title = key.substring(0, 16) + "...";
+            const char* status = RemoteSigner::getClientAutomatic(key) ? "Automatic for all allowed kinds" :
+                (RemoteSigner::getClientAutomaticKinds(key).isEmpty() ? "Ask each time" : "Automatic for saved kinds");
+            auto row = SettingsView::row(list.page.body, title.c_str(), status, LV_SYMBOL_RIGHT, nullptr, 64);
+            lv_obj_add_flag(row.object, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_style_bg_color(row.object, lv_color_hex(0x282828), LV_STATE_PRESSED);
+            lv_obj_add_event_cb(row.object, [](lv_event_t* event) {
+                App::resetActivityTimer();
+                String key = RemoteSigner::getClientKey((intptr_t)lv_event_get_user_data(event));
+                if (!key.isEmpty()) editClient(key);
+            }, LV_EVENT_CLICKED, (void*)(intptr_t)i);
         }
-        if(!RemoteSigner::getAuthorizedClientCount())lv_list_add_text(list,"No authorized clients");
-        lv_obj_t* back=lv_btn_create(lv_scr_act());lv_obj_set_size(back,290,45);lv_obj_align(back,LV_ALIGN_BOTTOM_MID,0,-15);
-        lv_obj_t* text=lv_label_create(back);lv_label_set_text(text,"Back");lv_obj_center(text);
-        lv_obj_add_event_cb(back,navigationEventHandler,LV_EVENT_CLICKED,(void*)SCREEN_SETTINGS);
+
     }
 
     void createSettingsScreen() {
@@ -428,164 +448,36 @@ namespace UI {
     }
 
     void createWiFiScreen() {
-        // Pause background operations for better touch performance
         WiFiManager::pauseBackgroundOperations(true);
-
-        // Create main container
-        lv_obj_t* main_container = lv_obj_create(lv_scr_act());
-        lv_obj_set_size(main_container, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(main_container, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_width(main_container, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(main_container, 10, LV_PART_MAIN);
-
-        // Title
-        lv_obj_t* title = lv_label_create(main_container);
-        lv_label_set_text(title, "WiFi Networks");
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-        lv_obj_set_style_text_font(title, Fonts::FONT_LARGE, LV_PART_MAIN);
-        lv_obj_set_style_text_color(title, lv_color_hex(Colors::TEXT), 0);
-
-        // WiFi list
-        wifi_list = lv_list_create(main_container);
-        lv_obj_set_size(wifi_list, lv_pct(100), 0);
-        lv_obj_set_flex_grow(wifi_list, 1);
-        lv_obj_align(wifi_list, LV_ALIGN_TOP_MID, 0, 50);
-        lv_obj_set_style_bg_color(wifi_list, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_color(wifi_list, lv_color_hex(Colors::TEXT), LV_PART_MAIN);
-        lv_obj_set_style_border_width(wifi_list, 2, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(wifi_list, 10, LV_PART_MAIN);
-
-        // Remove horizontal scroll
-        lv_obj_set_scroll_dir(wifi_list, LV_DIR_VER);
-
-        // Style for list items - transparent background with white text
-        lv_obj_set_style_bg_color(wifi_list, lv_color_hex(Colors::BACKGROUND), LV_PART_ITEMS);
-        lv_obj_set_style_bg_opa(wifi_list, LV_OPA_TRANSP, LV_PART_ITEMS);
-        lv_obj_set_style_text_color(wifi_list, lv_color_hex(Colors::TEXT), LV_PART_ITEMS);
-
-        lv_obj_t* scan_text = lv_list_add_text(wifi_list, "Press Scan to find networks");
-        lv_obj_set_style_text_color(scan_text, lv_color_hex(Colors::TEXT), LV_PART_MAIN);
-
-        // Scan button - positioned beneath the WiFi list with more spacing
-        lv_obj_t* scan_btn = lv_btn_create(main_container);
-        lv_obj_set_size(scan_btn, lv_pct(100), 40);
-        lv_obj_align(scan_btn, LV_ALIGN_TOP_MID, 0, 390);
-        lv_obj_set_style_bg_color(scan_btn, lv_color_hex(Colors::PRIMARY), LV_PART_MAIN);
-        lv_obj_add_event_cb(scan_btn, WiFiManager::scanEventHandler, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t* scan_label = lv_label_create(scan_btn);
-        lv_label_set_text(scan_label, "Scan");
-        lv_obj_center(scan_label);
-
-        // Back button - old style at top left
-        lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
-        lv_obj_set_size(back_btn, 40, 40);
-        lv_obj_align(back_btn, LV_ALIGN_TOP_LEFT, 10, 10);
-        lv_obj_add_event_cb(back_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_SETTINGS);
-
-        lv_obj_t* back_label = lv_label_create(back_btn);
-        lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-        lv_obj_center(back_label);
-
-        // Style for Back button (transparent with white border)
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x000000), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_0, LV_PART_MAIN);
-        lv_obj_set_style_border_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_border_width(back_btn, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_radius(back_btn, 5, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x424242), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_STATE_PRESSED);
-
-        // Auto-start scan
-        WiFiManager::scanEventHandler(NULL);
-        Layout::column(main_container, 12);
-        lv_obj_clear_flag(main_container, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_style_pad_top(main_container, 60, 0);
-
+        auto page = SettingsView::page("WiFi Networks", [](lv_event_t*) {
+            App::resetActivityTimer(); WiFiManager::pauseBackgroundOperations(false); loadScreen(SCREEN_SETTINGS);
+        });
+        wifi_list = page.body;
+        SettingsView::singleActionFooter(page, "Scan", WiFiManager::scanEventHandler);
+        WiFiManager::scanEventHandler(nullptr);
     }
-    
+
     void createWiFiPasswordScreen(const char* ssid) {
         current_screen = SCREEN_WIFI_PASSWORD;
-
-        // Pause background operations for better touch performance
         WiFiManager::pauseBackgroundOperations(true);
-
         lv_obj_clean(lv_scr_act());
         cleanupGlobalPointers();
-
-        // Store the SSID for WiFi connection
-        WiFiManager::setCurrentCredentials(ssid, "");
-
-        // Create main container
-        lv_obj_t* main_container = lv_obj_create(lv_scr_act());
-        lv_obj_set_size(main_container, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(main_container, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_width(main_container, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(main_container, 10, LV_PART_MAIN);
-
-        // Title
-        lv_obj_t* title = lv_label_create(main_container);
-        lv_label_set_text_fmt(title, "Connect to: %s", ssid);
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 15);
-        lv_obj_set_style_text_font(title, Fonts::FONT_LARGE, LV_PART_MAIN);
-        lv_obj_set_style_text_color(title, lv_color_hex(Colors::TEXT), 0);
-
-        // Password input
-        lv_obj_t* password_textarea = lv_textarea_create(main_container);
-        lv_obj_set_size(password_textarea, lv_pct(100), 50);
-        lv_obj_align(password_textarea, LV_ALIGN_TOP_MID, 0, 60);
-        lv_textarea_set_placeholder_text(password_textarea, "Enter WiFi password");
-        lv_textarea_set_password_mode(password_textarea, false);
-        lv_textarea_set_one_line(password_textarea, true);
-
-        // Style the password input field
-        lv_obj_set_style_bg_color(password_textarea, lv_color_hex(0x2c2c2c), LV_PART_MAIN);
-        lv_obj_set_style_border_color(password_textarea, lv_color_hex(Colors::TEXT), LV_PART_MAIN);
-        lv_obj_set_style_border_width(password_textarea, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(password_textarea, lv_color_hex(Colors::TEXT), LV_PART_MAIN);
-        lv_obj_set_style_text_color(password_textarea, lv_color_hex(0x9E9E9E), LV_PART_TEXTAREA_PLACEHOLDER);
-        lv_obj_set_style_pad_all(password_textarea, 10, LV_PART_MAIN);
-
-        // Status label (hidden initially)
-        lv_obj_t* status_label = lv_label_create(main_container);
-        lv_obj_set_style_text_color(status_label, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_align(status_label, LV_ALIGN_CENTER, 0, 0);
-        lv_obj_add_flag(status_label, LV_OBJ_FLAG_HIDDEN);
-        WiFiManager::setStatusLabel(status_label);
-
-        // Keyboard - full screen width
-        lv_obj_t* kb = lv_keyboard_create(lv_scr_act());
-        lv_keyboard_set_textarea(kb, password_textarea);
-        lv_obj_add_event_cb(kb, WiFiManager::passwordKBEventHandler, LV_EVENT_ALL, NULL);
-
-        // Back button - old style at top left
-        lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
-        lv_obj_set_size(back_btn, 40, 40);
-        lv_obj_align(back_btn, LV_ALIGN_TOP_LEFT, 10, 10);
-        lv_obj_add_event_cb(back_btn, WiFiManager::passwordBackEventHandler, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t* back_label = lv_label_create(back_btn);
-        lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-        lv_obj_center(back_label);
-
-        // Style for Back button (transparent with white border)
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x000000), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_0, LV_PART_MAIN);
-        lv_obj_set_style_border_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_border_width(back_btn, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_radius(back_btn, 5, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x424242), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_STATE_PRESSED);
-        Layout::column(main_container, 12);
-        Layout::bindKeyboard(kb, main_container);
-        lv_obj_set_style_pad_top(main_container, 60, 0);
-
+        WiFiManager::setSelectedNetwork(ssid);
+        auto form = SettingsFormView::form("Connect to WiFi", "Connect", false,
+            WiFiManager::passwordBackEventHandler, [](lv_event_t*) {
+                App::resetActivityTimer();
+                WiFiManager::connectWithPassword(wifi_password_field, wifi_password_keyboard);
+            });
+        auto* network = SettingsView::label(form.page.body, ssid, true);
+        lv_obj_set_width(network, lv_pct(100));
+        lv_label_set_long_mode(network, LV_LABEL_LONG_WRAP);
+        wifi_password_field = SettingsFormView::field(form, "WiFi password", false, 64);
+        wifi_password_keyboard = form.keyboard;
+        WiFiManager::setStatusLabel(form.status);
+        lv_obj_add_event_cb(form.keyboard, WiFiManager::passwordKBEventHandler, LV_EVENT_READY, nullptr);
+        SettingsFormView::focus(form.keyboard, wifi_password_field);
     }
-    
+
     void createSettingsSubScreen() {
         auto view = SettingsView::device(Settings::getWakeScreenOnSigning(), Display::getRotation(),
             [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); },
@@ -864,34 +756,16 @@ namespace UI {
         }
     }
     
-    void rebootDeviceEventHandler(lv_event_t* e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        if (code == LV_EVENT_CLICKED) {
-            // Reset activity timer on reboot button click
-            App::resetActivityTimer();
-            
-            // Show confirmation dialog
-            showMessage("Reboot Device", "Are you sure you want to reboot the device? This will restart all services.");
-            
-            // Create a timer to reboot after showing the message
-            lv_timer_create([](lv_timer_t* timer) {
-                Serial.println("Rebooting device...");
-                showMessage("Rebooting...", "Please wait while the device reboots...");
-                
-                // Clean up any resources before reboot
-                Display::turnOffBacklight();
-                Display::cleanup();
-                UI::cleanup();
-                
-                // Small delay to ensure cleanup is complete
-                delay(500);
-                
-                // Reboot the ESP32
-                ESP.restart();
-                
-                lv_timer_del(timer);
-            }, 3000, NULL); // 3 second delay to show the message
-        }
+    void rebootDeviceEventHandler(lv_event_t* event) {
+        if (lv_event_get_code(event) != LV_EVENT_CLICKED) return;
+        App::resetActivityTimer();
+        SettingsView::confirmation("Reboot Device",
+            "Restart the device? Signing connections will be interrupted.", "Reboot",
+            cancelSettingsConfirmation, [](lv_event_t*) {
+                App::resetActivityTimer();
+                auto* timer = lv_timer_create([](lv_timer_t*) { ESP.restart(); }, 200, nullptr);
+                lv_timer_set_repeat_count(timer, 1);
+            });
     }
 
     // Getters and setters

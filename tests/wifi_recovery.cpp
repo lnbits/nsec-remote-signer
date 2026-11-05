@@ -1,9 +1,27 @@
 #include "wifi_recovery.h"
+#include "wifi_credentials.h"
 #include "worker_session.h"
 #include "relay_state.h"
 #include <cassert>
 #include <iostream>
 int main() {
+    WiFiCredentials credentials;
+    credentials.setConnection("saved-network", "saved-password");
+    credentials.select("another-network");
+    assert(std::strcmp(credentials.ssid, "saved-network") == 0);
+    assert(std::strcmp(credentials.password, "saved-password") == 0);
+    // Cancelling password entry or returning to the list leaves recovery intact.
+    credentials.select("third-network");
+    assert(std::strcmp(credentials.ssid, "saved-network") == 0);
+    assert(std::strcmp(credentials.password, "saved-password") == 0);
+    // Only an explicit Connect replaces the recovery target.
+    credentials.setConnection(credentials.selectedSsid, "new-password");
+    assert(std::strcmp(credentials.ssid, "third-network") == 0);
+    assert(std::strcmp(credentials.password, "new-password") == 0);
+    credentials.setConnection(credentials.ssid, credentials.password);
+    assert(std::strcmp(credentials.ssid, "third-network") == 0);
+    assert(std::strcmp(credentials.password, "new-password") == 0);
+
     WiFiRecovery wifi;
     assert(!wifi.due(100000, false, false, false));
     wifi.enable(0);
@@ -30,6 +48,37 @@ int main() {
     assert(!wifi.due(29983, false, false, false));
     assert(wifi.due(29984, false, false, false));
 
+    // Settings -> scan -> Back must resume immediately, not after a 30s grace period.
+    WiFiRecovery settings;
+    settings.enable(0);
+    assert(!settings.due(1000, true, false, false));
+    assert(!settings.due(2000, false, true, false)); // Scan/settings pause.
+    settings.resume();
+    assert(settings.due(2001, false, false, false));
+    // Keep the resume intent if Back was pressed before the scan completed.
+    assert(!settings.due(2002, false, true, false));
+    assert(settings.due(2003, false, false, false));
+    assert(!settings.due(2004, false, false, true)); // Already queued; do not pile up.
+    assert(settings.due(2005, false, false, false)); // Queue failure may be retried.
+    settings.scheduled(2005);
+    assert(!settings.due(2006, false, false, false)); // Intent consumed once queued.
+    // Merely browsing WiFi while connected must not force a reconnect.
+    settings.resume();
+    assert(!settings.due(3000, true, false, false));
+    assert(!settings.due(3001, false, false, false)); // Old resume cannot leak into a later outage.
+    // Returning from password editing to the list is still suspended.
+    settings.resume();
+    assert(!settings.due(4000, false, true, false));
+    assert(settings.due(5000, false, false, false)); // Final Back to main menu.
+    // A newly chosen connection supersedes any pending resume.
+    settings.enable(6000);
+    assert(!settings.due(6001, false, false, false));
+    // Explicit disconnect/AP mode must remain stopped even after leaving settings.
+    settings.stop(); settings.resume();
+    assert(!settings.due(1000000, false, false, false));
+    settings.enable(0xfffffff0u); settings.resume();
+    assert(settings.due(5, false, false, false));
+
     WorkerSession session;
     Relay::Connection relay;
     session.available(true); auto revision = session.request();
@@ -43,5 +92,5 @@ int main() {
     assert(session.connected()); // Same relay intent recovers without a new UI notification.
     session.stop(); session.available(false); session.available(true); session.connected(revision);
     assert(!session.connected() && !session.wanted()); // Explicit stop still stays stopped.
-    std::cout << "PASS: day-long WiFi recovery, capped retry, pause/stop, rollover and brief-outage relay recovery\n";
+    std::cout << "PASS: day-long WiFi recovery, capped retry, settings resume, pause/stop, rollover and brief-outage relay recovery\n";
 }

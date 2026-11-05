@@ -32,4 +32,13 @@ include wrapped relay URLs and full public keys. Pressed-row previews check that
 text containers stay transparent. Storage checks compile the actual
 `device_settings.cpp` against an in-memory Preferences substitute, covering
 legacy defaults/keys, reloads, independent writes and open/write failures.
-These do not replace physical touch/display checks or a hardware restart test.
+The wider settings review also covers the WiFi network list/password form,
+change-PIN form and PIN verification gates in both orientations. Checks verify
+masked digit-only fields, one-digit-per-touch keypad flags, field focus, fixed
+actions, and PIN overlays coexisting with the parent menu. Client pagination is
+checked through all 30 clients within the firmware's 32 KB LVGL pool, including
+empty lists and page clamping after removal. PIN storage tests check failed
+writes do not activate the new PIN.
+
+These checks do not replace physical touch/display checks, real WiFi connection
+attempts, or a hardware restart test.

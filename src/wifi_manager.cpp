@@ -1,7 +1,10 @@
 #include "ui_layout.h"
+#include "settings_view.h"
+#include "settings_form_view.h"
 #include "wifi_manager.h"
 #include "ui_updates.h"
 #include "wifi_recovery.h"
+#include "wifi_credentials.h"
 #include <atomic>
 #include <WiFi.h>
 #include "settings.h"
@@ -15,11 +18,10 @@
 
 namespace WiFiManager {
     // Connection management
-    static unsigned long wifi_connect_start_time = 0;
+    static std::atomic<uint32_t> wifi_connect_start_time{0};
     static const unsigned long WIFI_CONNECT_TIMEOUT = 10000; // 10 seconds
     static bool wifi_connection_attempted = false;
-    static char current_ssid[33];
-    static char current_password[65];
+    static WiFiCredentials credentials;
     static WiFiRecovery recovery;
     static std::atomic<uint32_t> commandRevision{1}, queuedConnect{0};
     static std::atomic<bool> scanActive{false};
@@ -30,6 +32,7 @@ namespace WiFiManager {
     
     // Access Point mode
     static bool ap_mode_active = false;
+    static String active_ap_password;
     static bool ap_start_pending = false;
     static uint32_t ap_start_time = 0;
     static void finishAPStart();
@@ -47,6 +50,7 @@ namespace WiFiManager {
     static lv_obj_t* wifi_status_label = NULL;
     static lv_obj_t* main_wifi_status_label = NULL;
     static lv_timer_t* wifi_scan_timer = NULL;
+    static uint32_t scan_revision = 0;
     static lv_timer_t* wifi_status_timer = NULL;
     
     // SSID storage for UI
@@ -72,25 +76,20 @@ namespace WiFiManager {
                 
                 switch (command.type) {
                     case WIFI_SCAN: {
+                        if (command.revision != commandRevision.load()) break;
                         scanActive = true;
                         Serial.println("Starting WiFi scan...");
                         
-                        // Stop auto-reconnect and put WiFi in scan mode
-                        WiFi.setAutoReconnect(false);
-                        WiFi.disconnect(true);  // Disconnect and clear config
-                        delay(1000);  // Wait for clean disconnect
-                        
-                        // Set WiFi to station mode for scanning
-                        WiFi.mode(WIFI_STA);
-                        delay(100);
-                        
+                        // Arduino's scan API enables STA without disconnecting an
+                        // existing station or disabling AP mode. Scanning is read-only.
                         int n = WiFi.scanNetworks();
                         Serial.print("Scan completed, found ");
                         Serial.print(n);
                         Serial.println(" networks");
                         
-                        wifi_scan_result_t result;
-                        
+                        wifi_scan_result_t result{};
+                        result.revision = command.revision;
+
                         // Check for scan errors (negative return values)
                         if (n < 0) {
                             Serial.print("WiFi scan failed with error code: ");
@@ -122,10 +121,7 @@ namespace WiFiManager {
                         WiFi.scanDelete(); // Results have been copied to the bounded queue.
                         scanActive = false;
 
-                        // Re-enable auto-reconnect for normal operation
-                        WiFi.setAutoReconnect(true);
-                        
-                        if (wifi_scan_result_queue != NULL) {
+                        if (wifi_scan_result_queue != NULL && command.revision == commandRevision.load()) {
                             if (xQueueSend(wifi_scan_result_queue, &result, 0) == pdTRUE) {
                                 Serial.println("Scan results sent to queue successfully");
                             } else {
@@ -145,6 +141,7 @@ namespace WiFiManager {
                             WiFi.setAutoReconnect(true);
                             // USB-powered signer: avoid modem sleep latency for individual requests.
                             WiFi.setSleep(false);
+                            wifi_connect_start_time = millis();
                             WiFi.begin(command.ssid, command.password);
                         }
                         uint32_t revision = command.revision;
@@ -170,6 +167,9 @@ namespace WiFiManager {
     // Status checker callback
     static void wifiStatusCheckerCB(lv_timer_t *timer) {
         lv_obj_t* status_label = (lv_obj_t*)timer->user_data;
+        if (status_label != wifi_status_label || !lv_obj_is_valid(status_label)) {
+            lv_timer_del(timer); wifi_status_timer = nullptr; return;
+        }
         int attempts = (int)lv_obj_get_user_data(status_label);
         attempts++;
 
@@ -177,8 +177,8 @@ namespace WiFiManager {
             lv_label_set_text_fmt(status_label, "Connected!\nIP: %s", WiFi.localIP().toString().c_str());
             
             preferences.begin("wifi-creds", false);
-            preferences.putString("ssid", current_ssid);
-            preferences.putString("password", current_password);
+            preferences.putString("ssid", credentials.ssid);
+            preferences.putString("password", credentials.password);
             preferences.end();
             Serial.println("WiFi credentials saved.");
 
@@ -188,7 +188,7 @@ namespace WiFiManager {
         }
 
         if (attempts > 30) { // 15-second timeout
-            lv_label_set_text(status_label, "Connection Failed!");
+            lv_label_set_text(status_label, "Connection failed. Check the password and retry.");
             // The UI timeout must not turn off the radio or stop background recovery.
             lv_timer_del(timer);
             wifi_status_timer = NULL;
@@ -216,8 +216,12 @@ namespace WiFiManager {
                 UIUpdates::statusLabel(main_wifi_status_label, status_text.c_str(), main_status_muted ? 0xAAAAAA : 0x00FF00);
             } else {
                 unsigned long current_time = millis();
-                if (wifi_connection_attempted && (current_time - wifi_connect_start_time > WIFI_CONNECT_TIMEOUT)) {
+                if (queuedConnect.load()) {
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Connecting...", main_status_muted ? 0xAAAAAA : 0x9E9E9E);
+                } else if (wifi_connection_attempted && (current_time - wifi_connect_start_time.load() > WIFI_CONNECT_TIMEOUT)) {
                     UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Timeout", main_status_muted ? 0xAAAAAA : 0xFF5722);
+                } else if (wifi_connection_attempted) {
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Connecting...", main_status_muted ? 0xAAAAAA : 0x9E9E9E);
                 } else {
                     UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected", main_status_muted ? 0xAAAAAA : 0x9E9E9E);
                 }
@@ -294,7 +298,7 @@ namespace WiFiManager {
     void processLoop() {
 #ifdef SIGNER_HARDWARE_TEST
         if(testReconnectAt && int32_t(millis()-testReconnectAt)>=0) {
-            testReconnectAt=0;startConnection(current_ssid,current_password);
+            testReconnectAt=0;startConnection(credentials.ssid,credentials.password);
         }
 #endif
         int reason = disconnectReason.exchange(-1);
@@ -302,6 +306,8 @@ namespace WiFiManager {
         bool suspended = ap_mode_active || ap_start_pending || background_operations_paused || scanActive.load();
         if (recovery.due(millis(), isConnected(), suspended, queuedConnect.load() != 0) && queueConnection(true)) {
             recovery.scheduled(millis());
+            wifi_connect_start_time = millis();
+            wifi_connection_attempted = true;
             Serial.println("WiFi recovery: retry queued");
         }
         if (ap_start_pending && uint32_t(millis() - ap_start_time) >= 1000) finishAPStart();
@@ -312,13 +318,13 @@ namespace WiFiManager {
     }
     
     static bool queueConnection(bool recoveryAttempt) {
-        if (!wifi_command_queue || !current_ssid[0]) return false;
+        if (!wifi_command_queue || !credentials.ssid[0]) return false;
         wifi_command_t command{};
         command.type = WIFI_CONNECT;
         command.recoveryAttempt = recoveryAttempt;
         command.revision = commandRevision.load();
-        memcpy(command.ssid, current_ssid, sizeof(command.ssid));
-        memcpy(command.password, current_password, sizeof(command.password));
+        memcpy(command.ssid, credentials.ssid, sizeof(command.ssid));
+        memcpy(command.password, credentials.password, sizeof(command.password));
         queuedConnect = command.revision;
         bool sent = xQueueSend(wifi_command_queue, &command, 0) == pdTRUE;
         memset(command.password, 0, sizeof(command.password));
@@ -327,13 +333,7 @@ namespace WiFiManager {
     }
 
     void startConnection(const char* ssid, const char* password) {
-        // Inputs can alias the current credential buffers (password-screen path).
-        wifi_command_t copy{};
-        strncpy(copy.ssid, ssid, sizeof(copy.ssid) - 1);
-        strncpy(copy.password, password, sizeof(copy.password) - 1);
-        memcpy(current_ssid, copy.ssid, sizeof(current_ssid));
-        memcpy(current_password, copy.password, sizeof(current_password));
-        memset(copy.password, 0, sizeof(copy.password));
+        credentials.setConnection(ssid, password);
         ++commandRevision; queuedConnect = 0;
         recovery.enable(millis());
         queueConnection();
@@ -368,28 +368,35 @@ namespace WiFiManager {
     }
     
     void startScan() {
-        ++commandRevision; queuedConnect = 0;
+        if (wifi_scan_timer) {
+            if (scan_revision == commandRevision.load()) return;
+            lv_timer_del(wifi_scan_timer);
+            wifi_scan_timer = nullptr;
+        }
         Serial.println("Scanning for WiFi networks...");
         if (UI::getWiFiList()) {
             lv_obj_clean(UI::getWiFiList());
-            lv_obj_t* scanning_text = lv_list_add_text(UI::getWiFiList(), "Scanning for networks...");
-            lv_obj_set_style_bg_opa(scanning_text, LV_OPA_TRANSP, LV_PART_MAIN);
-            lv_obj_set_style_text_color(scanning_text, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-            lv_obj_set_style_pad_all(scanning_text, 5, LV_PART_MAIN);
+            auto* text = SettingsView::label(UI::getWiFiList(), "Scanning for networks...", true);
+            lv_obj_set_width(text, lv_pct(100));
+            lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
         }
         
-        if (wifi_command_queue != NULL) {
-            wifi_command_t command{};
-            command.type = WIFI_SCAN;
-            if (xQueueSend(wifi_command_queue, &command, 0) == pdTRUE) {
-                Serial.println("Scan command sent to WiFi task successfully");
-            } else {
-                Serial.println("Failed to send scan command to WiFi task");
+        wifi_command_t command{};
+        command.type = WIFI_SCAN;
+        command.revision = commandRevision.load();
+        scan_revision = command.revision;
+        if (!wifi_command_queue || xQueueSend(wifi_command_queue, &command, 0) != pdTRUE) {
+            if (UI::getWiFiList()) {
+                lv_obj_clean(UI::getWiFiList());
+                auto* text = SettingsView::label(UI::getWiFiList(), "Scan unavailable. Tap Scan to retry.", true);
+                lv_obj_set_width(text, lv_pct(100));
+                lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
             }
+            return;
         }
-        
+
         wifi_scan_timer = lv_timer_create([](lv_timer_t *timer) {
-            if (processScanResults()) {
+            if (scan_revision != commandRevision.load() || processScanResults()) {
                 lv_timer_del(timer);
                 wifi_scan_timer = NULL;
             }
@@ -402,7 +409,8 @@ namespace WiFiManager {
         }
         
         wifi_scan_result_t result;
-        if (xQueueReceive(wifi_scan_result_queue, &result, 0)) {
+        while (xQueueReceive(wifi_scan_result_queue, &result, 0)) {
+            if (result.revision != scan_revision) continue;
             Serial.print("Found ");
             Serial.print(result.network_count);
             Serial.println(" networks.");
@@ -411,7 +419,9 @@ namespace WiFiManager {
                 lv_obj_clean(UI::getWiFiList());
                 
                 if (result.network_count == 0) {
-                    lv_list_add_text(UI::getWiFiList(), "No networks found");
+                    auto* empty = SettingsView::label(UI::getWiFiList(), "No networks found. Tap Scan to try again.", true);
+                    lv_obj_set_width(empty, lv_pct(100));
+                    lv_label_set_long_mode(empty, LV_LABEL_LONG_WRAP);
                 } else {
                     wifi_ssids.clear();
                     wifi_ssids.reserve(result.network_count);
@@ -420,23 +430,14 @@ namespace WiFiManager {
                         String ssid = String(result.ssids[i]);
                         wifi_ssids.push_back(ssid);
                         
-                        String rssi = String(result.rssi[i]);
-                        String security = result.encrypted[i] ? "Lck" : " ";
-                        String item_text = ssid + " (" + rssi + " dBm) " + security;
-                        
-                        Serial.print("Adding network: ");
-                        Serial.println(item_text);
-                        
-                        lv_obj_t* list_btn = lv_list_add_btn(UI::getWiFiList(), NULL, item_text.c_str());
-                        Layout::wrapListRow(list_btn);
-                        lv_obj_add_event_cb(list_btn, connectEventHandler, LV_EVENT_CLICKED, (void*)(uintptr_t)i);
-                        
-                        // Style the list button - transparent background with white text
-                        lv_obj_set_style_bg_opa(list_btn, LV_OPA_TRANSP, LV_PART_MAIN);
-                        lv_obj_set_style_text_color(list_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-                        lv_obj_set_style_border_width(list_btn, 0, LV_PART_MAIN);
-                        lv_obj_set_style_outline_width(list_btn, 0, LV_PART_MAIN);
-                        
+                        String detail = String(result.rssi[i]) + " dBm / " +
+                            (result.encrypted[i] ? "Secured" : "Open network");
+                        auto row = SettingsView::row(UI::getWiFiList(), ssid.c_str(), detail.c_str(),
+                            LV_SYMBOL_RIGHT, nullptr, 64);
+                        lv_obj_add_flag(row.object, LV_OBJ_FLAG_CLICKABLE);
+                        lv_obj_set_style_bg_color(row.object, lv_color_hex(0x282828), LV_STATE_PRESSED);
+                        lv_obj_add_event_cb(row.object, connectEventHandler, LV_EVENT_CLICKED, (void*)(uintptr_t)i);
+
                         if (i % 3 == 0) {
                             delay(1);
                         }
@@ -467,7 +468,8 @@ namespace WiFiManager {
         IPAddress gateway(192, 168, 4, 1);
         IPAddress subnet(255, 255, 255, 0);
         
-        bool ap_started = WiFi.softAP(ap_ssid, Settings::getAPPassword().c_str());
+        String password = Settings::getAPPassword();
+        bool ap_started = WiFi.softAP(ap_ssid, password.c_str());
         if (!ap_started) {
             Serial.println("Failed to start AP");
             return;
@@ -485,12 +487,13 @@ namespace WiFiManager {
         });
         
         ap_server.begin();
+        active_ap_password = password;
         ap_mode_active = true;
         
         Serial.println("Access Point started successfully");
         updateSettingsScreenForAPMode();
         
-        UI::showMessage("Bunker Pairing Code", "Connect to the WiFi hotspot below to set your Nostr key and prefered relay.\nSSID: " + String(ap_ssid) + "\nPassword: " + Settings::getAPPassword() + "\nIP: " + String(ap_ip));
+        UI::showMessage("Key and Relay Settings", "Connect to this WiFi hotspot, then open the IP address below to edit the Nostr key and relay.\nSSID: " + String(ap_ssid) + "\nPassword: " + getAPPassword() + "\nIP: " + String(ap_ip));
     }
     
     void stopAPMode() {
@@ -504,6 +507,7 @@ namespace WiFiManager {
         }
         WiFi.mode(WIFI_STA);
         ap_mode_active = false;
+        active_ap_password = "";
         
         Serial.println("Access Point stopped");
         
@@ -528,7 +532,7 @@ namespace WiFiManager {
     }
     
     String getAPPassword() {
-        return Settings::getAPPassword();
+        return ap_mode_active ? active_ap_password : Settings::getAPPassword();
     }
     
     String getAPIP() {
@@ -554,6 +558,10 @@ namespace WiFiManager {
     }
     
     void setStatusLabel(lv_obj_t* label) {
+        if (label != wifi_status_label && wifi_status_timer) {
+            lv_timer_del(wifi_status_timer);
+            wifi_status_timer = nullptr;
+        }
         wifi_status_label = label;
     }
     
@@ -590,41 +598,28 @@ namespace WiFiManager {
         }
     }
     
-    void passwordKBEventHandler(lv_event_t* e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        lv_obj_t* kb = lv_event_get_target(e);
-        
-        if (code == LV_EVENT_READY) {
-            lv_obj_t* ta = lv_keyboard_get_textarea(kb);
-            const char* password = lv_textarea_get_text(ta);
-            strncpy(current_password, password, sizeof(current_password) - 1);
-            current_password[sizeof(current_password) - 1] = '\0';
-            
-            Serial.print("Attempting to connect to ");
-            Serial.print(current_ssid);
-            Serial.println();
+    void connectWithPassword(lv_obj_t* field, lv_obj_t* keyboard) {
+        if (!field || !keyboard || wifi_status_timer) return;
+        const char* password = lv_textarea_get_text(field);
+        SettingsFormView::hideKeyboard(keyboard);
+        if (wifi_status_label) {
+            lv_obj_clear_flag(wifi_status_label, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(wifi_status_label, "Connecting...");
+            lv_obj_set_user_data(wifi_status_label, (void*)0);
+            lv_obj_scroll_to_view_recursive(wifi_status_label, LV_ANIM_OFF);
+        }
+        startConnection(credentials.selectedSsid, password);
+        if (wifi_status_label)
+            wifi_status_timer = lv_timer_create(wifiStatusCheckerCB, 500, wifi_status_label);
+    }
 
-            lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(ta, LV_OBJ_FLAG_HIDDEN);
-
-            if (wifi_status_label) {
-                lv_obj_clear_flag(wifi_status_label, LV_OBJ_FLAG_HIDDEN);
-                lv_label_set_text(wifi_status_label, "Connecting...");
-                lv_obj_align(wifi_status_label, LV_ALIGN_CENTER, 0, 0);
-                lv_obj_set_user_data(wifi_status_label, (void*)0);
-            }
-
-            startConnection(current_ssid, current_password);
-
-            if (wifi_status_label) {
-                wifi_status_timer = lv_timer_create(wifiStatusCheckerCB, 500, wifi_status_label);
-            }
-        } else if (code == LV_EVENT_CANCEL) {
-            pauseBackgroundOperations(false);
-            UI::loadScreen((UI::screen_state_t)2); // SCREEN_WIFI
+    void passwordKBEventHandler(lv_event_t* event) {
+        if (lv_event_get_code(event) == LV_EVENT_READY) {
+            auto* keyboard = lv_event_get_target(event);
+            connectWithPassword(lv_keyboard_get_textarea(keyboard), keyboard);
         }
     }
-    
+
     void passwordBackEventHandler(lv_event_t* e) {
         pauseBackgroundOperations(false);
         UI::loadScreen((UI::screen_state_t)2); // SCREEN_WIFI
@@ -665,13 +660,10 @@ namespace WiFiManager {
         }
     }
     
-    void setCurrentCredentials(const char* ssid, const char* password) {
-        strncpy(current_ssid, ssid, sizeof(current_ssid) - 1);
-        current_ssid[sizeof(current_ssid) - 1] = '\0';
-        strncpy(current_password, password, sizeof(current_password) - 1);
-        current_password[sizeof(current_password) - 1] = '\0';
+    void setSelectedNetwork(const char* ssid) {
+        credentials.select(ssid);
     }
-    
+
     void setStatusCallback(wifi_status_callback_t callback) {
         status_callback = callback;
     }
@@ -885,6 +877,7 @@ namespace WiFiManager {
     }
     
     void pauseBackgroundOperations(bool pause) {
+        if (background_operations_paused && !pause) recovery.resume();
         background_operations_paused = pause;
         Serial.println("WiFiManager background operations " + String(pause ? "paused" : "resumed"));
     }

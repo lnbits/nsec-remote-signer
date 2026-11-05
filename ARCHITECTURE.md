@@ -175,7 +175,7 @@ The application follows a **modular architecture** with clear separation of conc
 **Key Functions:**
 - `loadFromPreferences()`: Loads device settings and PIN
 - `saveAPPassword()` / `saveWakeScreenOnSigning()`: Independent, checked writes in `src/device_settings.cpp`
-- `verifyPin()`: Security access control
+- `setCurrentPin()` / `verifyPin()`: Checked PIN persistence and access control in `src/pin_settings.cpp`
 - `resetToDefaults()`: Factory reset
 
 #### `src/config.h`

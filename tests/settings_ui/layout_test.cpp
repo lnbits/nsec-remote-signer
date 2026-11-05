@@ -1,4 +1,6 @@
 #include "settings_view.h"
+#include "settings_form_view.h"
+#include "clients_list_view.h"
 #include "client_detail_view.h"
 #include "device_info_view.h"
 #include "settings_actions.h"
@@ -42,6 +44,7 @@ static void inside(lv_obj_t* obj, lv_obj_t* parent) {
     assert(child.x2 <= outer.x2 && child.y2 <= outer.y2);
 }
 static void textFits(lv_obj_t* obj) {
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
     if (lv_obj_check_type(obj, &lv_label_class)) {
         lv_point_t natural;
         lv_txt_get_size(&natural, lv_label_get_text(obj), lv_obj_get_style_text_font(obj, LV_PART_MAIN),
@@ -227,7 +230,7 @@ int main(int argc, char** argv) {
         lv_obj_scroll_to_y(detail.page.body, 1000, LV_ANIM_OFF);
         render(dir, ("client-" + orientation + "-scrolled").c_str());
         lv_obj_clean(lv_scr_act());
-        auto confirm = ClientDetailView::confirmation("Revoke client",
+        auto confirm = SettingsView::confirmation("Revoke client",
             "Remove this client's authorization? It will need approval to connect again.", "Revoke", click, click);
         lv_obj_update_layout(confirm.root);
         textFits(confirm.root);
@@ -250,6 +253,121 @@ int main(int argc, char** argv) {
         assert(lv_obj_get_style_bg_opa(words, LV_PART_MAIN) == LV_OPA_TRANSP);
         lv_obj_add_state(item, LV_STATE_PRESSED);
         render(dir, ("menu-" + orientation + "-pressed").c_str());
+        lv_obj_clean(lv_scr_act());
+    }
+    for (bool portrait : {false, true}) {
+        size(portrait ? 320 : 480, portrait ? 480 : 320);
+        const std::string orientation = portrait ? "portrait" : "landscape";
+        auto change = SettingsFormView::form("Change PIN", "Save", true, click, click);
+        lv_obj_t* fields[] = {
+            SettingsFormView::field(change, "Current PIN", true, 0, true),
+            SettingsFormView::field(change, "New PIN", true, 0, true),
+            SettingsFormView::field(change, "Confirm PIN", true, 0, true)
+        };
+        lv_obj_update_layout(change.page.root);
+        textFits(change.page.root);
+        for (auto* field : fields) inside(field, change.page.body);
+        assert(lv_obj_get_scroll_bottom(change.page.body) <= 0);
+        render(dir, ("pin-change-" + orientation).c_str());
+        const int before = actions;
+        for (auto* field : fields) {
+            lv_event_send(field, LV_EVENT_CLICKED, nullptr);
+            lv_obj_update_layout(change.page.root);
+            inside(field, change.page.body);
+            assert(lv_keyboard_get_textarea(change.keyboard) == field);
+            assert(lv_textarea_get_password_mode(field));
+            lv_textarea_set_text(field, "");
+            lv_textarea_add_text(field, "1a2b3c4");
+            assert(std::string(lv_textarea_get_text(field)) == "1234");
+            assert(lv_obj_get_y(lv_obj_get_parent(change.submit)) + 52 <= lv_obj_get_y(change.keyboard));
+            for (uint16_t i = 0; ; ++i) {
+                const char* text = lv_btnmatrix_get_btn_text(change.keyboard, i);
+                if (!text) break;
+                if (text[0] >= '0' && text[0] <= '9' && text[1] == '\0')
+                    assert(lv_btnmatrix_has_btn_ctrl(change.keyboard, i, LV_BTNMATRIX_CTRL_NO_REPEAT));
+            }
+            lv_event_send(change.keyboard, LV_EVENT_READY, nullptr);
+            assert(lv_obj_has_flag(change.keyboard, LV_OBJ_FLAG_HIDDEN));
+            assert(actions == before); // PIN edit Done must not save the form.
+        }
+        lv_event_send(fields[2], LV_EVENT_CLICKED, nullptr);
+        render(dir, ("pin-change-" + orientation + "-keyboard").c_str());
+        lv_obj_clean(lv_scr_act());
+        auto gate = SettingsFormView::form("Enter PIN", "Continue", true, click, click);
+        auto* pin = SettingsFormView::field(gate, "Enter PIN", true);
+        lv_obj_add_event_cb(gate.keyboard, click, LV_EVENT_READY, nullptr);
+        SettingsFormView::focus(gate.keyboard, pin);
+        lv_obj_update_layout(gate.page.root);
+        inside(pin, gate.page.body);
+        render(dir, ("pin-gate-" + orientation).c_str());
+        lv_event_send(gate.keyboard, LV_EVENT_READY, nullptr);
+        assert(actions == before + 1); // Verification Done submits exactly once.
+        assert(lv_obj_get_parent(gate.keyboard) == gate.page.root);
+        lv_obj_del(gate.page.root);
+        assert(lv_obj_get_child_cnt(lv_scr_act()) == 0); // No orphan keypad after closing a gate.
+        auto wifi = SettingsFormView::form("Connect to WiFi", "Connect", false, click, click);
+        auto* name = SettingsView::label(wifi.page.body, "A-very-long-WiFi-network-name-12345", true);
+        lv_obj_set_width(name, lv_pct(100));
+        lv_label_set_long_mode(name, LV_LABEL_LONG_WRAP);
+        auto* password = SettingsFormView::field(wifi, "WiFi password", false, 64);
+        SettingsFormView::focus(wifi.keyboard, password);
+        lv_obj_update_layout(wifi.page.root);
+        inside(password, wifi.page.body);
+        render(dir, ("wifi-password-" + orientation).c_str());
+        lv_event_send(wifi.keyboard, LV_EVENT_CANCEL, nullptr);
+        assert(lv_obj_has_flag(wifi.keyboard, LV_OBJ_FLAG_HIDDEN));
+        lv_obj_clear_flag(wifi.status, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(wifi.status, "Connection failed. Check the password and retry.");
+        lv_obj_update_layout(wifi.page.root);
+        textFits(wifi.page.root);
+        render(dir, ("wifi-password-" + orientation + "-failed").c_str());
+        lv_obj_clean(lv_scr_act());
+        auto list = SettingsView::page("WiFi Networks", click);
+        auto* scan = SettingsView::singleActionFooter(list, "Scan", click);
+        for (int i = 0; i < 9; ++i)
+            SettingsView::row(list.body, "A-very-long-WiFi-network-name-12345", "-56 dBm / Secured", LV_SYMBOL_RIGHT, click, 64);
+        lv_obj_update_layout(list.root);
+        textFits(list.root);
+        inside(scan, lv_obj_get_parent(scan));
+        render(dir, ("wifi-list-" + orientation).c_str());
+        lv_obj_scroll_to_y(list.body, 1000, LV_ANIM_OFF);
+        assert(lv_obj_get_y(lv_obj_get_child(list.root, 0)) == 0);
+        assert(lv_obj_get_y(lv_obj_get_parent(scan)) == height - 52);
+        lv_obj_clean(lv_scr_act());
+        unsigned pageSize = ClientsListView::pageSize(30);
+        unsigned pageCount = (30 + pageSize - 1) / pageSize;
+        for (unsigned pageIndex = 0; pageIndex < pageCount; ++pageIndex) {
+            auto clients = ClientsListView::page(30, pageIndex, click, click, click);
+            assert(clients.index == pageIndex);
+            assert(clients.begin == pageIndex * pageSize);
+            assert(clients.end <= (pageIndex + 1) * pageSize && clients.end <= 30);
+            for (unsigned i = clients.begin; i < clients.end; ++i)
+                SettingsView::row(clients.page.body, "0123456789abcdef...", "Automatic for all allowed kinds", LV_SYMBOL_RIGHT, click, 64);
+            lv_obj_update_layout(clients.page.root);
+            textFits(clients.page.root);
+            assert(lv_obj_get_scroll_bottom(clients.page.body) <= 0);
+            lv_mem_monitor_t memory;
+            lv_mem_monitor(&memory);
+            assert(memory.free_biggest_size >= 2048);
+            render(dir, ("clients-list-" + orientation + "-" + std::to_string(pageIndex)).c_str());
+            lv_obj_clean(lv_scr_act());
+        }
+        auto clamped = ClientsListView::page(7, 4, click, click, click);
+        assert(clamped.begin < 7 && clamped.end == 7);
+        lv_obj_clean(lv_scr_act());
+        auto empty = ClientsListView::page(0, 4, click, click, click);
+        assert(empty.index == 0 && empty.begin == 0 && empty.end == 0);
+        render(dir, ("clients-empty-" + orientation).c_str());
+        lv_obj_clean(lv_scr_act());
+        // PIN overlays must coexist with the settings menu within the device's 32 KB LVGL pool.
+        auto menu = SettingsView::menu("AP Mode Active", "AP Active\nSSID: Remote-Signer-Portal\nPassword: example-password\nIP: 192.168.4.1",
+            click, click, click, click, click, click, click, click);
+        auto auth = SettingsFormView::form("Enter PIN", "Continue", true, click, click);
+        auto* authField = SettingsFormView::field(auth, "Enter PIN", true);
+        SettingsFormView::focus(auth.keyboard, authField);
+        lv_obj_update_layout(auth.page.root);
+        inside(authField, auth.page.body);
+        render(dir, ("pin-over-settings-" + orientation).c_str());
         lv_obj_clean(lv_scr_act());
     }
     std::puts("Layout bounds, all rotations, scroll, status overflow and keyboard checks passed");

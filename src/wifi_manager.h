@@ -33,6 +33,7 @@ namespace WiFiManager {
 
     // WiFi scan result structure
     typedef struct {
+        uint32_t revision;
         int network_count;
         char ssids[9][33];  // Store up to 9 SSIDs
         int rssi[9];
@@ -78,6 +79,7 @@ namespace WiFiManager {
     // Event handlers for UI integration
     void scanEventHandler(lv_event_t* e);
     void connectEventHandler(lv_event_t* e);
+    void connectWithPassword(lv_obj_t* field, lv_obj_t* keyboard);
     void passwordKBEventHandler(lv_event_t* e);
     void passwordBackEventHandler(lv_event_t* e);
     void launchAPModeEventHandler(lv_event_t* e);
@@ -88,7 +90,7 @@ namespace WiFiManager {
     void deleteTask();    
     
     // Utility functions
-    void setCurrentCredentials(const char* ssid, const char* password);
+    void setSelectedNetwork(const char* ssid);
     
     // Status callbacks for integration
     typedef void (*wifi_status_callback_t)(bool connected, const char* status);
