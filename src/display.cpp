@@ -1,5 +1,6 @@
 #include "display.h"
 #include "app.h"
+#include "settings.h"
 #include <Arduino.h>
 #include <Preferences.h>
 
@@ -391,6 +392,7 @@ namespace Display {
      * 
      */
     void turnOnBacklightForSigning() {
+        if (!Settings::getWakeScreenOnSigning()) return;
         Serial.println("Turning on backlight for signing event");
         turnOnBacklight();
         resetBacklightTimeout();

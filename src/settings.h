@@ -11,6 +11,9 @@ namespace Settings {
         
     String getAPPassword();
     void setAPPassword(const String& password);
+
+    bool getWakeScreenOnSigning();
+    void setWakeScreenOnSigning(bool enabled);
     
     // Bunker configuration
     String getBunkerUrl();

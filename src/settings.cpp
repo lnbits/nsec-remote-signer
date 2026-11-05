@@ -14,6 +14,7 @@ namespace Settings {
     // Settings data
     static String ap_password = "GoodMorning21";
     static String current_pin = "1234";
+    static bool wake_screen_on_signing = true;
     
     // UI element references
     static lv_obj_t *settings_pin_btn = NULL;
@@ -52,8 +53,9 @@ namespace Settings {
         preferences.clear();
         ap_password = "GoodMorning21";
         current_pin = "1234";
-        saveToPreferences();
+        wake_screen_on_signing = true;
         preferences.end();
+        saveToPreferences();
         Serial.println("Settings reset to defaults");
     }
         
@@ -63,6 +65,14 @@ namespace Settings {
     
     void setAPPassword(const String& password) {
         ap_password = password;
+    }
+
+    bool getWakeScreenOnSigning() {
+        return wake_screen_on_signing;
+    }
+
+    void setWakeScreenOnSigning(bool enabled) {
+        wake_screen_on_signing = enabled;
     }
     
     void setCurrentPin(const String& pin) {
@@ -82,10 +92,8 @@ namespace Settings {
         // Load shop settings
         preferences.begin("shop-config", true);
         ap_password = preferences.getString("ap_password", "GoodMorning21");
+        wake_screen_on_signing = preferences.getBool("wake_signing", true);
         preferences.end();
-        
-        // Load preferences
-        preferences.begin("config", true);
         
         // Load PIN
         preferences.begin("pin-config", true);
@@ -100,6 +108,7 @@ namespace Settings {
             ap_password = String(lv_textarea_get_text(ap_password_textarea));
         }
         preferences.putString("ap_password", ap_password);
+        preferences.putBool("wake_signing", wake_screen_on_signing);
         preferences.end();
         Serial.println("Saved settings");
     }

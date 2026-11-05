@@ -50,6 +50,7 @@ namespace UI {
     static lv_obj_t* ap_password_keyboard = NULL;
     static lv_obj_t* settings_pin_btn = NULL;
     static lv_obj_t* settings_save_btn = NULL;
+    static lv_obj_t* wake_screen_on_signing_switch = NULL;
     
     // Signing modal elements
     static lv_obj_t* signing_modal = NULL;
@@ -96,6 +97,7 @@ namespace UI {
             toast_timer = NULL;
         }
         settings_save_btn = NULL;
+        wake_screen_on_signing_switch = NULL;
         signed_events_list = NULL;
         signing_modal = NULL;
         signing_modal_label = NULL;
@@ -730,6 +732,29 @@ namespace UI {
         lv_label_set_text(rotate_label, "Rotate Display");
         lv_obj_center(rotate_label);
 
+        lv_obj_t* wake_row = lv_obj_create(main_container);
+        Layout::row(wake_row, 44);
+        lv_obj_t* wake_label = lv_label_create(wake_row);
+        lv_label_set_text(wake_label, "Wake screen on signing");
+        lv_obj_set_flex_grow(wake_label, 1);
+        lv_obj_set_width(wake_label, 0);
+        lv_label_set_long_mode(wake_label, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(wake_label, Fonts::FONT_DEFAULT, 0);
+        lv_obj_set_style_text_color(wake_label, lv_color_hex(Colors::TEXT), 0);
+        wake_screen_on_signing_switch = lv_switch_create(wake_row);
+        lv_obj_set_size(wake_screen_on_signing_switch, 44, 24);
+        if (Settings::getWakeScreenOnSigning()) {
+            lv_obj_add_state(wake_screen_on_signing_switch, LV_STATE_CHECKED);
+        }
+        lv_obj_add_event_cb(wake_screen_on_signing_switch, [](lv_event_t* e) {
+            App::resetActivityTimer();
+        }, LV_EVENT_VALUE_CHANGED, NULL);
+
+        lv_obj_t* wake_help = lv_label_create(main_container);
+        lv_label_set_text(wake_help, "When off, touch the screen to wake it.");
+        lv_obj_set_style_text_font(wake_help, Fonts::FONT_SMALL, 0);
+        lv_obj_set_style_text_color(wake_help, lv_color_hex(Colors::TEXT), 0);
+
         // AP Password
         lv_obj_t* ap_password_label = lv_label_create(main_container);
         lv_label_set_text(ap_password_label, "AP Password:");
@@ -1149,8 +1174,12 @@ namespace UI {
                 Serial.println("AP password updated from text area: " + Settings::getAPPassword());
             }
             
+            if (wake_screen_on_signing_switch != NULL) {
+                Settings::setWakeScreenOnSigning(
+                    lv_obj_has_state(wake_screen_on_signing_switch, LV_STATE_CHECKED));
+            }
             Settings::saveToPreferences();
-            showMessage("Settings Saved", "Shop settings have been saved successfully.");
+            showMessage("Settings Saved", "Device settings saved.");
             
             // Return to main settings screen
             loadScreen(SCREEN_SETTINGS);
