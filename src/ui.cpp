@@ -166,13 +166,14 @@ namespace UI {
         if(eventKind == "6") return "Repost";
         if(eventKind == "7") return "Reaction";
         if(eventKind == "8") return "Badge Award";
+        if(eventKind == "13") return "Giftwrap - Seal";
         if(eventKind == "21") return "Video Event";
         if(eventKind == "44") return "Encrypted DM";
         if(eventKind == "9734") return "Zap Request";
-        //10012 favorite relays
         if(eventKind == "10012") return "Favorite Relays List";
         if (eventKind == "9735") return "Zap";
         if (eventKind == "27235") return "HTTP Authentication";
+        if (eventKind == "24242") return "Media Storage Authentication";
         if (eventKind == "22242") return "Relay Authentication";
         if (eventKind == "30023") return "Long-form Content";
         if (eventKind == "30024") return "Draft Lon-form Content";

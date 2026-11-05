@@ -2,5 +2,6 @@
     "files.associations": {
         "*.embeddedhtml": "html",
         "string_view": "cpp"
-    }
+    },
+    "cmake.sourceDirectory": "/Users/mark/projects/lnbits/remote-nostr-signer-guition/tests/settings_ui"
 }
