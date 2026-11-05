@@ -73,7 +73,7 @@ namespace WiFiManager {
     
     // Status monitoring
     void setStatusLabel(lv_obj_t* label);
-    void setMainStatusLabel(lv_obj_t* label);
+    void setMainStatusLabel(lv_obj_t* label, bool muted = false);
     
     // Event handlers for UI integration
     void scanEventHandler(lv_event_t* e);

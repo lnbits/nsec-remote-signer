@@ -1,0 +1,256 @@
+#include "settings_view.h"
+#include "client_detail_view.h"
+#include "device_info_view.h"
+#include "settings_actions.h"
+#include <Preferences.h>
+#include <cassert>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+static int width = 480, height = 320;
+static std::vector<lv_color_t> pixels;
+static lv_disp_drv_t driver;
+static lv_disp_t* display;
+static int actions = 0;
+static void click(lv_event_t*) { ++actions; }
+static void flush(lv_disp_drv_t* drv, const lv_area_t* area, lv_color_t* colors) {
+    for (int y = area->y1; y <= area->y2; ++y)
+        for (int x = area->x1; x <= area->x2; ++x)
+            pixels[y * width + x] = *colors++;
+    lv_disp_flush_ready(drv);
+}
+static void size(int w, int h) {
+    width = w; height = h;
+    pixels.resize(w * h);
+    driver.hor_res = w; driver.ver_res = h;
+    lv_disp_drv_update(display, &driver);
+    lv_obj_update_layout(lv_scr_act());
+}
+static void inside(lv_obj_t* obj, lv_obj_t* parent) {
+    lv_area_t child, outer;
+    lv_obj_get_coords(obj, &child);
+    lv_obj_get_coords(parent, &outer);
+    assert(child.x1 >= outer.x1 && child.y1 >= outer.y1);
+    if (!(child.x2 <= outer.x2 && child.y2 <= outer.y2)) {
+        std::fprintf(stderr,"Overflow child %d,%d-%d,%d parent %d,%d-%d,%d label=%s\n",
+            child.x1,child.y1,child.x2,child.y2,outer.x1,outer.y1,outer.x2,outer.y2,
+            lv_obj_check_type(obj,&lv_label_class) ? lv_label_get_text(obj) : "(object)");
+    }
+    assert(child.x2 <= outer.x2 && child.y2 <= outer.y2);
+}
+static void textFits(lv_obj_t* obj) {
+    if (lv_obj_check_type(obj, &lv_label_class)) {
+        lv_point_t natural;
+        lv_txt_get_size(&natural, lv_label_get_text(obj), lv_obj_get_style_text_font(obj, LV_PART_MAIN),
+            0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        // Secondary status text deliberately uses ellipsis; primary text must fit.
+        if (lv_label_get_long_mode(obj) == LV_LABEL_LONG_WRAP) {
+            lv_txt_get_size(&natural, lv_label_get_text(obj), lv_obj_get_style_text_font(obj, LV_PART_MAIN),
+                0, 0, lv_obj_get_width(obj), LV_TEXT_FLAG_NONE);
+            assert(natural.y <= lv_obj_get_content_height(obj));
+        } else if (lv_label_get_long_mode(obj) != LV_LABEL_LONG_DOT)
+            assert(natural.x <= lv_obj_get_width(obj));
+        if (!lv_obj_has_flag(lv_obj_get_parent(obj), LV_OBJ_FLAG_SCROLLABLE))
+            inside(obj, lv_obj_get_parent(obj));
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_cnt(obj); ++i) textFits(lv_obj_get_child(obj, i));
+}
+static void render(const std::filesystem::path& dir, const char* name) {
+    lv_tick_inc(300);
+    lv_timer_handler();
+    lv_obj_update_layout(lv_scr_act());
+    lv_obj_invalidate(lv_scr_act());
+    lv_refr_now(display);
+    std::ofstream out(dir / (std::string(name) + ".ppm"), std::ios::binary);
+    out << "P6\n" << width << " " << height << "\n255\n";
+    for (auto pixel : pixels) {
+        lv_color32_t value; value.full = lv_color_to32(pixel);
+        char rgb[] = {char(value.ch.red), char(value.ch.green), char(value.ch.blue)};
+        out.write(rgb, 3);
+    }
+}
+int main(int argc, char** argv) {
+    assert(argc == 2);
+    std::filesystem::path dir(argv[1]);
+    std::filesystem::create_directories(dir);
+    lv_init();
+    static lv_color_t buffer[480 * 20];
+    static lv_disp_draw_buf_t draw;
+    lv_disp_draw_buf_init(&draw, buffer, nullptr, 480 * 20);
+    lv_disp_drv_init(&driver);
+    driver.hor_res = width; driver.ver_res = height;
+    driver.draw_buf = &draw; driver.flush_cb = flush;
+    pixels.resize(width * height);
+    display = lv_disp_drv_register(&driver);
+    // Rotate the same live page through all four orientations.
+    auto device = SettingsView::device(true, 0, click, click, click, click, click);
+    for (int rotation = 0; rotation < 4; ++rotation) {
+        size(rotation % 2 ? 320 : 480, rotation % 2 ? 480 : 320);
+        lv_label_set_text_fmt(device.angle, "%u° " LV_SYMBOL_REFRESH, unsigned(rotation * 90));
+        lv_obj_update_layout(device.page.root);
+        inside(lv_obj_get_child(device.page.root, 0), device.page.root);
+        assert(lv_obj_get_height(lv_obj_get_child(device.page.root, 0)) == 56);
+        assert(lv_obj_get_scroll_bottom(device.page.body) <= 0);
+        for (uint32_t i = 0; i < 4; ++i)
+            inside(lv_obj_get_child(device.page.body, i), device.page.body);
+        textFits(device.page.root);
+        render(dir, ("device-" + std::to_string(rotation)).c_str());
+    }
+    lv_event_send(device.wake, LV_EVENT_VALUE_CHANGED, nullptr);
+    assert(actions == 1);
+    lv_event_send(lv_obj_get_child(device.page.body, 1), LV_EVENT_CLICKED, nullptr);
+    assert(actions == 2);
+    // Exercise the same switch save/rollback path used by the firmware callback.
+    assert(SettingsActions::saveWakeSwitch(device.wake));
+    assert(Settings::getWakeScreenOnSigning());
+    lv_obj_clear_state(device.wake, LV_STATE_CHECKED);
+    assert(SettingsActions::saveWakeSwitch(device.wake));
+    assert(!Settings::getWakeScreenOnSigning());
+    for (bool opening : {false, true}) {
+        Preferences::failOpen = opening;
+        Preferences::failWrite = !opening;
+        lv_obj_add_state(device.wake, LV_STATE_CHECKED);
+        assert(!SettingsActions::saveWakeSwitch(device.wake));
+        assert(!lv_obj_has_state(device.wake, LV_STATE_CHECKED));
+        assert(!Settings::getWakeScreenOnSigning());
+    }
+    Preferences::failOpen = Preferences::failWrite = false;
+    lv_obj_clean(lv_scr_act());
+    for (bool portrait : {false, true}) {
+        size(portrait ? 320 : 480, portrait ? 480 : 320);
+        for (bool ap : {false, true}) {
+            auto menu = SettingsView::menu("A-very-long-WiFi-network-name-12345",
+                ap ? "AP Active\nSSID: NostrSigner\nPassword: example-password\nIP: 192.168.4.1" : nullptr,
+                click, click, click, click, click, click, click, click);
+            lv_obj_update_layout(menu.page.root);
+            textFits(menu.page.root);
+            std::string name = std::string("menu-") + (portrait ? "portrait" : "landscape") + (ap ? "-ap" : "");
+            render(dir, name.c_str());
+            lv_obj_t* header = lv_obj_get_child(menu.page.root, 0);
+            lv_area_t before, after;
+            lv_obj_get_coords(header, &before);
+            lv_obj_scroll_to_y(menu.page.body, 1000, LV_ANIM_OFF);
+            lv_obj_get_coords(header, &after);
+            assert(before.y1 == after.y1 && after.y2 == 55);
+            render(dir, (name + "-scrolled").c_str());
+            lv_obj_clean(lv_scr_act());
+        }
+        const int beforeEditor = actions;
+        auto editor = SettingsView::editor("example-password", click, click);
+        lv_obj_update_layout(editor.page.root);
+        inside(editor.field, editor.page.body);
+        inside(editor.keyboard, editor.page.root);
+        inside(editor.save, lv_obj_get_parent(editor.save));
+        assert(lv_obj_get_y(lv_obj_get_parent(editor.save)) + 52 <= lv_obj_get_y(editor.keyboard));
+        assert(lv_textarea_get_password_mode(editor.field));
+        lv_obj_t* help = lv_obj_get_child(editor.page.body, 1);
+        assert(lv_obj_has_flag(help, LV_OBJ_FLAG_HIDDEN) == !portrait);
+        std::string name = std::string("editor-") + (portrait ? "portrait" : "landscape");
+        render(dir, name.c_str());
+        lv_event_send(editor.keyboard, LV_EVENT_READY, nullptr);
+        assert(lv_obj_has_flag(editor.keyboard, LV_OBJ_FLAG_HIDDEN));
+        assert(actions == beforeEditor); // Keyboard Done must not invoke Save.
+        render(dir, (name + "-done").c_str());
+        lv_event_send(editor.field, LV_EVENT_CLICKED, nullptr);
+        assert(!lv_obj_has_flag(editor.keyboard, LV_OBJ_FLAG_HIDDEN));
+        lv_event_send(editor.keyboard, LV_EVENT_CANCEL, nullptr);
+        assert(lv_obj_has_flag(editor.keyboard, LV_OBJ_FLAG_HIDDEN));
+        // Drafts and keyboard dismissal must not write the saved password.
+        String previous = Settings::getAPPassword();
+        lv_textarea_set_text(editor.field, "unsaved-draft");
+        lv_event_send(editor.keyboard, LV_EVENT_READY, nullptr);
+        assert(Settings::getAPPassword() == previous);
+        lv_event_send(editor.cancel, LV_EVENT_CLICKED, nullptr);
+        assert(Settings::getAPPassword() == previous);
+        assert(actions == beforeEditor + 1); // Cancel only navigates.
+        lv_textarea_set_text(editor.field, "short");
+        assert(SettingsActions::savePasswordDraft(editor.field) == SettingsActions::PasswordSave::Invalid);
+        lv_textarea_set_text(editor.field, "updated-password");
+        Preferences::failWrite = true;
+        assert(SettingsActions::savePasswordDraft(editor.field) == SettingsActions::PasswordSave::Failed);
+        assert(Settings::getAPPassword() == previous);
+        Preferences::failWrite = false;
+        assert(SettingsActions::savePasswordDraft(editor.field) == SettingsActions::PasswordSave::Saved);
+        assert(Settings::getAPPassword() == "updated-password");
+        assert(!Settings::getWakeScreenOnSigning());
+        lv_obj_clean(lv_scr_act());
+    }
+    for (bool portrait : {false, true}) {
+        size(portrait ? 320 : 480, portrait ? 480 : 320);
+        const char* key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const std::string orientation = portrait ? "portrait" : "landscape";
+        auto detail = ClientDetailView::detail(key, false, "1,7,30023", "7", click, click, click, click);
+        lv_obj_update_layout(detail.page.root);
+        textFits(detail.page.root);
+        inside(detail.save, lv_obj_get_parent(detail.save));
+        assert(lv_obj_get_height(lv_obj_get_child(detail.page.root, 0)) == 56);
+        render(dir, ("client-" + orientation).c_str());
+        // Opening the same field twice reuses a single keyboard.
+        auto* root = detail.page.root;
+        const uint32_t count = lv_obj_get_child_cnt(root);
+        lv_event_send(detail.kinds, LV_EVENT_CLICKED, nullptr);
+        lv_event_send(detail.kinds, LV_EVENT_CLICKED, nullptr);
+        lv_obj_update_layout(root);
+        assert(lv_obj_get_child_cnt(root) == count);
+        assert(lv_keyboard_get_textarea(detail.keyboard) == detail.kinds);
+        inside(detail.kinds, detail.page.body);
+        assert(lv_obj_get_y(lv_obj_get_parent(detail.save)) + 52 <= lv_obj_get_y(detail.keyboard));
+        // The keyboard must support commas as well as digits.
+        lv_textarea_set_text(detail.kinds, "");
+        lv_btnmatrix_set_selected_btn(detail.keyboard, 0);
+        lv_event_send(detail.keyboard, LV_EVENT_VALUE_CHANGED, nullptr);
+        lv_btnmatrix_set_selected_btn(detail.keyboard, 10);
+        lv_event_send(detail.keyboard, LV_EVENT_VALUE_CHANGED, nullptr);
+        lv_btnmatrix_set_selected_btn(detail.keyboard, 1);
+        lv_event_send(detail.keyboard, LV_EVENT_VALUE_CHANGED, nullptr);
+        assert(std::string(lv_textarea_get_text(detail.kinds)) == "1,2");
+        render(dir, ("client-" + orientation + "-keyboard").c_str());
+        const int beforeDone = actions;
+        lv_event_send(detail.keyboard, LV_EVENT_READY, nullptr);
+        assert(lv_obj_has_flag(detail.keyboard, LV_OBJ_FLAG_HIDDEN));
+        assert(actions == beforeDone);
+        lv_event_send(detail.automaticKinds, LV_EVENT_CLICKED, nullptr);
+        lv_obj_update_layout(root);
+        assert(lv_keyboard_get_textarea(detail.keyboard) == detail.automaticKinds);
+        inside(detail.automaticKinds, detail.page.body);
+        lv_obj_add_state(detail.automatic, LV_STATE_CHECKED);
+        lv_event_send(detail.automatic, LV_EVENT_VALUE_CHANGED, nullptr);
+        assert(lv_obj_has_state(detail.automaticKinds, LV_STATE_DISABLED));
+        assert(lv_obj_has_flag(detail.keyboard, LV_OBJ_FLAG_HIDDEN));
+        assert(std::string(lv_textarea_get_text(detail.automaticKinds)) == "7");
+        lv_obj_clear_state(detail.automatic, LV_STATE_CHECKED);
+        lv_event_send(detail.automatic, LV_EVENT_VALUE_CHANGED, nullptr);
+        assert(!lv_obj_has_state(detail.automaticKinds, LV_STATE_DISABLED));
+        lv_obj_scroll_to_y(detail.page.body, 1000, LV_ANIM_OFF);
+        render(dir, ("client-" + orientation + "-scrolled").c_str());
+        lv_obj_clean(lv_scr_act());
+        auto confirm = ClientDetailView::confirmation("Revoke client",
+            "Remove this client's authorization? It will need approval to connect again.", "Revoke", click, click);
+        lv_obj_update_layout(confirm.root);
+        textFits(confirm.root);
+        render(dir, ("client-confirm-" + orientation).c_str());
+        lv_obj_clean(lv_scr_act());
+        auto info = DeviceInfoView::page("wss://relay.example.com/a/long/path/that/must/wrap/in/portrait",
+            key, "v1.1.3", "186432 bytes", "28:84:85:49:70:44",
+            "A-very-long-WiFi-network-name-12345", "192.168.100.123", click);
+        lv_obj_update_layout(info.root);
+        textFits(info.root);
+        render(dir, ("info-" + orientation).c_str());
+        lv_obj_scroll_to_y(info.body, 1000, LV_ANIM_OFF);
+        render(dir, ("info-" + orientation + "-scrolled").c_str());
+        assert(lv_obj_get_y(lv_obj_get_child(info.root, 0)) == 0);
+        lv_obj_clean(lv_scr_act());
+        // A pressed row must not have a separate opaque rectangle behind its words.
+        auto menu = SettingsView::menu("Connected", nullptr, click, click, click, click, click, click, click, click);
+        auto* item = lv_obj_get_child(menu.page.body, 0);
+        auto* words = lv_obj_get_child(item, 0);
+        assert(lv_obj_get_style_bg_opa(words, LV_PART_MAIN) == LV_OPA_TRANSP);
+        lv_obj_add_state(item, LV_STATE_PRESSED);
+        render(dir, ("menu-" + orientation + "-pressed").c_str());
+        lv_obj_clean(lv_scr_act());
+    }
+    std::puts("Layout bounds, all rotations, scroll, status overflow and keyboard checks passed");
+}

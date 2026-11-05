@@ -167,15 +167,14 @@ The application follows a **modular architecture** with clear separation of conc
 #### `src/settings.cpp` / `src/settings.h`
 **Application settings and persistent storage**
 - Manages device configuration using ESP32 Preferences
-- Handles shop name, currency selection, and AP password
+- Handles AP password, signing screen wake preference, and PIN protection
 - Provides PIN-based security for settings access
 - Integrates with UI module for settings screens
 - Supports factory reset functionality
 
 **Key Functions:**
-- `loadFromPreferences()`/`saveToPreferences()`: Persistence
-- `setShopName()`/`getShopName()`: Merchant identification
-- `setCurrency()`/`getCurrency()`: Payment currency selection
+- `loadFromPreferences()`: Loads device settings and PIN
+- `saveAPPassword()` / `saveWakeScreenOnSigning()`: Independent, checked writes in `src/device_settings.cpp`
 - `verifyPin()`: Security access control
 - `resetToDefaults()`: Factory reset
 
@@ -236,8 +235,8 @@ WiFiManager::startConnection() → App::notifyWiFiStatusChanged() → RemoteSign
 
 ### 5. **Settings Management Flow**
 ```
-UI (settings screen) → Settings::saveToPreferences() → 
-App state update → UI refresh
+UI switch / password editor → Settings::saveWakeScreenOnSigning() / saveAPPassword() →
+Persist value → Update active setting on success, retain previous value on failure
 ```
 
 ---

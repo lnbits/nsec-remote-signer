@@ -12,7 +12,8 @@ namespace UI {
         SCREEN_WIFI_PASSWORD,
         SCREEN_SETTINGS_SUB,
         SCREEN_CLIENTS,
-        SCREEN_INFO
+        SCREEN_INFO,
+        SCREEN_AP_PASSWORD
     } screen_state_t;
 
     // Initialization and cleanup
@@ -35,6 +36,7 @@ namespace UI {
     void createWiFiScreen();
     void createWiFiPasswordScreen(const char* ssid);
     void createSettingsSubScreen();
+    void createAPPasswordScreen();
     void createInfoScreen();
     
     // Screen management
@@ -56,9 +58,6 @@ namespace UI {
     
     // Event handlers for external use
     void navigationEventHandler(lv_event_t* e);
-    void settingsSaveEventHandler(lv_event_t* e);
-    void settingsBackEventHandler(lv_event_t* e);
-    void apPasswordKBEventHandler(lv_event_t* e);
     void rebootDeviceEventHandler(lv_event_t* e);
     
     // Signed events management

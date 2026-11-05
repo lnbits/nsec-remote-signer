@@ -199,10 +199,12 @@ namespace WiFiManager {
     }
     
     // Main status updater callback
+    static bool main_status_muted = false;
+
     static void mainStatusUpdaterCB(lv_timer_t *timer) {
         if (ap_mode_active) {
             if (main_wifi_status_label != NULL && lv_obj_is_valid(main_wifi_status_label)) {
-                UIUpdates::statusLabel(main_wifi_status_label, "AP Mode Active", 0x4CAF50);
+                UIUpdates::statusLabel(main_wifi_status_label, "AP Mode Active", main_status_muted ? 0xAAAAAA : 0x4CAF50);
             }
             // Relay status will be handled by external modules
             return;
@@ -211,13 +213,13 @@ namespace WiFiManager {
         if (main_wifi_status_label != NULL && lv_obj_is_valid(main_wifi_status_label)) {
             if (WiFi.status() == WL_CONNECTED) {
                 String status_text = String(LV_SYMBOL_WIFI) + " " + WiFi.SSID();
-                UIUpdates::statusLabel(main_wifi_status_label, status_text.c_str(), 0x00FF00);
+                UIUpdates::statusLabel(main_wifi_status_label, status_text.c_str(), main_status_muted ? 0xAAAAAA : 0x00FF00);
             } else {
                 unsigned long current_time = millis();
                 if (wifi_connection_attempted && (current_time - wifi_connect_start_time > WIFI_CONNECT_TIMEOUT)) {
-                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Timeout", 0xFF5722);
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Timeout", main_status_muted ? 0xAAAAAA : 0xFF5722);
                 } else {
-                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected", 0x9E9E9E);
+                    UIUpdates::statusLabel(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected", main_status_muted ? 0xAAAAAA : 0x9E9E9E);
                 }
             }
         }
@@ -555,7 +557,8 @@ namespace WiFiManager {
         wifi_status_label = label;
     }
     
-    void setMainStatusLabel(lv_obj_t* label) {
+    void setMainStatusLabel(lv_obj_t* label, bool muted) {
+        main_status_muted = muted;
         main_wifi_status_label = label;
     }
     

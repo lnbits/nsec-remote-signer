@@ -11,6 +11,11 @@
 #include "remote_signer.h"
 #include "app.h"
 #include "ui_layout.h"
+#include "settings_view.h"
+#include "settings_actions.h"
+#include "client_detail_view.h"
+#include "client_policy.h"
+#include "device_info_view.h"
 
 // Forward declarations for external functions
 extern lv_obj_t* wifi_list;
@@ -44,14 +49,13 @@ namespace UI {
     static bool invoice_processing = false;
     
     // Settings screen elements
-    static lv_obj_t* shop_name_textarea = NULL;
     static lv_obj_t* ap_password_textarea = NULL;
-    static lv_obj_t* shop_name_keyboard = NULL;
-    static lv_obj_t* ap_password_keyboard = NULL;
-    static lv_obj_t* settings_pin_btn = NULL;
-    static lv_obj_t* settings_save_btn = NULL;
-    static lv_obj_t* wake_screen_on_signing_switch = NULL;
     
+    static lv_obj_t* rotation_value_label = NULL;
+
+    static String editingClient;
+    static lv_obj_t *clientAuto = nullptr, *clientKinds = nullptr, *clientAutomaticKinds = nullptr;
+
     // Signing modal elements
     static lv_obj_t* signing_modal = NULL;
     static lv_obj_t* signing_modal_label = NULL;
@@ -85,19 +89,17 @@ namespace UI {
         main_wifi_status_label = NULL;
         invoice_overlay = NULL;
         invoice_amount_label = NULL;
-        shop_name_textarea = NULL;
         ap_password_textarea = NULL;
-        shop_name_keyboard = NULL;
-        ap_password_keyboard = NULL;
-        settings_pin_btn = NULL;
+        rotation_value_label = NULL;
+        clientAuto = nullptr;
+        clientKinds = nullptr;
+        clientAutomaticKinds = nullptr;
         toast_container = NULL;
         toast_label = NULL;
         if (toast_timer) {
             lv_timer_del(toast_timer);
             toast_timer = NULL;
         }
-        settings_save_btn = NULL;
-        wake_screen_on_signing_switch = NULL;
         signed_events_list = NULL;
         signing_modal = NULL;
         signing_modal_label = NULL;
@@ -129,6 +131,9 @@ namespace UI {
                 break;
             case SCREEN_SETTINGS_SUB:
                 createSettingsSubScreen();
+                break;
+            case SCREEN_AP_PASSWORD:
+                createAPPasswordScreen();
                 break;
             case SCREEN_INFO:
                 createInfoScreen();
@@ -313,53 +318,70 @@ namespace UI {
         WiFiManager::setMainStatusLabel(main_wifi_status_label);
     }
     
-    static String editingClient;
-    static lv_obj_t *clientAuto=nullptr,*clientKinds=nullptr,*clientAutomaticKinds=nullptr;
+    static void editClient(const String& key);
+
+    static void cancelClientConfirmation(lv_event_t* event) {
+        App::resetActivityTimer();
+        lv_obj_t* page = lv_event_get_target(event);
+        while (lv_obj_get_parent(page) != lv_scr_act()) page = lv_obj_get_parent(page);
+        lv_obj_del(page);
+    }
+
     static void editClient(const String& key) {
-        editingClient=key;
+        editingClient = key;
         lv_obj_clean(lv_scr_act());
         cleanupGlobalPointers();
-        lv_obj_t* form=lv_obj_create(lv_scr_act());
-        lv_obj_set_size(form,lv_pct(100),lv_pct(100));
-        Layout::column(form,12);
-        lv_obj_t* label=lv_label_create(form);
-        lv_label_set_text(label,("Client\n"+key).c_str());lv_obj_set_width(label,lv_pct(100));
-        lv_label_set_long_mode(label,LV_LABEL_LONG_WRAP);lv_obj_align(label,LV_ALIGN_TOP_MID,0,10);
-        lv_obj_t* autoLabel=lv_label_create(form);lv_label_set_text(autoLabel,"Approve all kinds");lv_obj_align(autoLabel,LV_ALIGN_TOP_LEFT,15,85);
-        clientAuto=lv_switch_create(form);lv_obj_align(clientAuto,LV_ALIGN_TOP_RIGHT,-15,80);
-        if(RemoteSigner::getClientAutomatic(key))lv_obj_add_state(clientAuto,LV_STATE_CHECKED);
-        lv_obj_t* help=lv_label_create(form);lv_label_set_text(help,"Allowed kinds (empty = all)");lv_obj_align(help,LV_ALIGN_TOP_LEFT,15,120);
-        clientKinds=lv_textarea_create(form);lv_obj_set_size(clientKinds,lv_pct(100),40);lv_obj_align(clientKinds,LV_ALIGN_TOP_MID,0,145);
-        auto* autoHelp=lv_label_create(form);lv_label_set_text(autoHelp,"Auto kinds (empty = none)");lv_obj_align(autoHelp,LV_ALIGN_TOP_LEFT,15,205);
-        clientAutomaticKinds=lv_textarea_create(form);lv_obj_set_size(clientAutomaticKinds,lv_pct(100),40);lv_obj_align(clientAutomaticKinds,LV_ALIGN_TOP_MID,0,230);
-        lv_textarea_set_text(clientKinds,RemoteSigner::getClientKinds(key).c_str());
-        lv_textarea_set_text(clientAutomaticKinds,RemoteSigner::getClientAutomaticKinds(key).c_str());
-        for(auto* field:{clientKinds,clientAutomaticKinds}) {
-            lv_textarea_set_one_line(field,true);lv_textarea_set_accepted_chars(field,"0123456789,");lv_textarea_set_max_length(field,191);
-            lv_obj_add_event_cb(field,[](lv_event_t* e) {
-                lv_obj_t* keyboard=lv_keyboard_create(lv_scr_act());lv_keyboard_set_textarea(keyboard,lv_event_get_target(e));
-                Layout::bindKeyboard(keyboard,lv_obj_get_parent(lv_event_get_target(e)));
-                lv_obj_add_event_cb(keyboard,[](lv_event_t* k){lv_obj_del(lv_event_get_target(k));},LV_EVENT_READY,nullptr);
-                lv_obj_add_event_cb(keyboard,[](lv_event_t* k){lv_obj_del(lv_event_get_target(k));},LV_EVENT_CANCEL,nullptr);
-            },LV_EVENT_CLICKED,nullptr);
-        }
-        const char* actions[]={"Save","Reset per-kind approvals","Revoke client","Back"};
-        for(int i=0;i<4;++i) {
-            lv_obj_t* button=lv_btn_create(form);lv_obj_set_size(button,lv_pct(100),40);lv_obj_align(button,LV_ALIGN_TOP_MID,0,290+i*45);
-            lv_obj_t* text=lv_label_create(button);lv_label_set_text(text,actions[i]);lv_obj_center(text);
-            lv_obj_add_event_cb(button,[](lv_event_t* e) {
-                intptr_t action=(intptr_t)lv_event_get_user_data(e);App::resetActivityTimer();
-                if(action==0 || action==1) {
-                    String kinds=action==1?RemoteSigner::getClientKinds(editingClient):lv_textarea_get_text(clientKinds);
-                    bool automatic=action==1?RemoteSigner::getClientAutomatic(editingClient):lv_obj_has_state(clientAuto,LV_STATE_CHECKED);
-                    String approved=action==1?String():String(lv_textarea_get_text(clientAutomaticKinds));
-                    if(!RemoteSigner::setClientPolicy(editingClient,automatic,kinds,approved)) {
-                        showErrorToast("Invalid kinds or settings save failed");return;
-                    }
-                } else if(action==2 && !RemoteSigner::revokeClient(editingClient))return;
+        auto view = ClientDetailView::detail(key.c_str(), RemoteSigner::getClientAutomatic(key),
+            RemoteSigner::getClientKinds(key).c_str(), RemoteSigner::getClientAutomaticKinds(key).c_str(),
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_CLIENTS); },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                String kinds(lv_textarea_get_text(clientKinds));
+                String approved(lv_textarea_get_text(clientAutomaticKinds));
+                if (!ClientPolicies::parseKinds(kinds.c_str(), 0) ||
+                    !ClientPolicies::parseKinds(approved.c_str(), 0)) {
+                    showErrorToast("Use comma-separated kinds from 0 to 65535 (up to 32)");
+                    return;
+                }
+                if (!RemoteSigner::setClientPolicy(editingClient,
+                    lv_obj_has_state(clientAuto, LV_STATE_CHECKED), kinds, approved)) {
+                    showErrorToast("Could not save client permissions");
+                    return;
+                }
                 loadScreen(SCREEN_CLIENTS);
-            },LV_EVENT_CLICKED,(void*)(intptr_t)i);
-        }
+                showSuccessToast("Client permissions saved");
+            },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                ClientDetailView::confirmation("Reset approvals",
+                    "Clear saved per-kind approvals? Other saved permissions stay the same. Unsaved changes will be discarded.",
+                    "Reset", cancelClientConfirmation, [](lv_event_t*) {
+                        App::resetActivityTimer();
+                        if (!RemoteSigner::setClientPolicy(editingClient,
+                            RemoteSigner::getClientAutomatic(editingClient),
+                            RemoteSigner::getClientKinds(editingClient), "")) {
+                            showErrorToast("Could not reset approvals");
+                            return;
+                        }
+                        editClient(editingClient);
+                        showSuccessToast("Per-kind approvals reset");
+                    });
+            },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                ClientDetailView::confirmation("Revoke client",
+                    "Remove this client's authorization? It will need approval to connect again.",
+                    "Revoke", cancelClientConfirmation, [](lv_event_t*) {
+                        App::resetActivityTimer();
+                        bool saved = RemoteSigner::revokeClient(editingClient);
+                        loadScreen(SCREEN_CLIENTS);
+                        if (saved) showSuccessToast("Client revoked");
+                        else showErrorToast("Revoked for this session; settings save failed");
+                    });
+            });
+        clientAuto = view.automatic;
+        clientKinds = view.kinds;
+        clientAutomaticKinds = view.automaticKinds;
     }
 #ifdef SIGNER_HARDWARE_TEST
     void editClientForTest() {editClient(RemoteSigner::getClientKey(0));}
@@ -385,143 +407,26 @@ namespace UI {
     }
 
     void createSettingsScreen() {
-        // Create main container
-        lv_obj_t* main_container = lv_obj_create(lv_scr_act());
-        lv_obj_set_size(main_container, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(main_container, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_width(main_container, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(main_container, 10, LV_PART_MAIN);
-
-        // Title
-        lv_obj_t* title = lv_label_create(main_container);
-        lv_label_set_text(title, "Settings");
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-        lv_obj_set_style_text_font(title, Fonts::FONT_LARGE, LV_PART_MAIN);
-        lv_obj_set_style_text_color(title, lv_color_hex(Colors::TEXT), 0);
-
-        // WiFi status
-        main_wifi_status_label = lv_label_create(main_container);
-        lv_label_set_text(main_wifi_status_label, LV_SYMBOL_WIFI " Not Connected");
-        lv_obj_align(main_wifi_status_label, LV_ALIGN_TOP_RIGHT, 0, 13);
-        lv_obj_set_style_text_color(main_wifi_status_label, lv_color_hex(0x9E9E9E), 0);
-
-        // Device Settings button
-        lv_obj_t* device_settings_btn = lv_btn_create(main_container);
-        lv_obj_set_size(device_settings_btn, lv_pct(100), 50);
-        lv_obj_align(device_settings_btn, LV_ALIGN_TOP_MID, 0, 60);
-        lv_obj_set_style_bg_color(device_settings_btn, lv_color_hex(Colors::PRIMARY), LV_PART_MAIN);
-        lv_obj_add_event_cb(device_settings_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_SETTINGS_SUB);
-
-        lv_obj_t* device_settings_label = lv_label_create(device_settings_btn);
-        lv_label_set_text(device_settings_label, "Device Settings");
-        lv_obj_center(device_settings_label);
-
-        // WiFi settings button
-        lv_obj_t* wifi_btn = lv_btn_create(main_container);
-        lv_obj_set_size(wifi_btn, lv_pct(100), 50);
-        lv_obj_align(wifi_btn, LV_ALIGN_TOP_MID, 0, 120);
-        lv_obj_set_style_bg_color(wifi_btn, lv_color_hex(Colors::PRIMARY), LV_PART_MAIN);
-        lv_obj_add_event_cb(wifi_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_WIFI);
-
-        lv_obj_t* wifi_label = lv_label_create(wifi_btn);
-        lv_label_set_text(wifi_label, "WiFi Settings");
-        lv_obj_center(wifi_label);
-
-        // Device info button
-        lv_obj_t* info_btn = lv_btn_create(main_container);
-        lv_obj_set_size(info_btn, lv_pct(100), 50);
-        lv_obj_align(info_btn, LV_ALIGN_TOP_MID, 0, 180);
-        lv_obj_set_style_bg_color(info_btn, lv_color_hex(Colors::INFO), LV_PART_MAIN);
-        lv_obj_add_event_cb(info_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_INFO);
-
-        lv_obj_t* info_label = lv_label_create(info_btn);
-        lv_label_set_text(info_label, "Device Information");
-        lv_obj_center(info_label);
-
-        // Reboot Device button
-        lv_obj_t* reboot_btn = lv_btn_create(main_container);
-        lv_obj_set_size(reboot_btn, lv_pct(100), 50);
-        lv_obj_align(reboot_btn, LV_ALIGN_TOP_MID, 0, 240);
-        lv_obj_set_style_bg_color(reboot_btn, lv_color_hex(0xFF5722), LV_PART_MAIN); // Orange/Red color for reboot
-        lv_obj_add_event_cb(reboot_btn, rebootDeviceEventHandler, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t* reboot_label = lv_label_create(reboot_btn);
-        lv_label_set_text(reboot_label, LV_SYMBOL_REFRESH " Reboot Device");
-        lv_obj_center(reboot_label);
-
-        // AP Mode section - moved down by 60 pixels to accommodate reboot button
+        String status = WiFiManager::isAPModeActive() ? "AP Mode Active" :
+            (WiFiManager::isConnected() ? WiFiManager::getSSID() : "Not Connected");
+        String details;
         if (WiFiManager::isAPModeActive()) {
-            // Exit AP Mode button
-            lv_obj_t* exit_ap_btn = lv_btn_create(main_container);
-            lv_obj_set_size(exit_ap_btn, lv_pct(100), 50);
-            lv_obj_align(exit_ap_btn, LV_ALIGN_TOP_MID, 0, 300);
-            lv_obj_set_style_bg_color(exit_ap_btn, lv_color_hex(Colors::WARNING), LV_PART_MAIN);
-            lv_obj_add_event_cb(exit_ap_btn, WiFiManager::exitAPModeEventHandler, LV_EVENT_CLICKED, NULL);
-            
-            lv_obj_t* exit_ap_label = lv_label_create(exit_ap_btn);
-            lv_label_set_text(exit_ap_label, "Exit AP Mode");
-            lv_obj_center(exit_ap_label);
-            
-            // AP Status info
-            lv_obj_t* ap_info = lv_label_create(main_container);
-            String ap_text = "AP Active\nSSID: " + WiFiManager::getAPSSID() + 
-                           "\nPassword: " + WiFiManager::getAPPassword() + 
-                           "\nIP: " + WiFiManager::getAPIP();
-            lv_label_set_text(ap_info, ap_text.c_str());
-            lv_obj_align(ap_info, LV_ALIGN_TOP_MID, 0, 360);
-            lv_obj_set_style_text_color(ap_info, lv_color_hex(Colors::SUCCESS), 0);
-            lv_label_set_long_mode(ap_info, LV_LABEL_LONG_WRAP);
-            lv_obj_set_width(ap_info, lv_pct(100));
-        } else {
-            // Launch AP Mode button
-            lv_obj_t* launch_ap_btn = lv_btn_create(main_container);
-            lv_obj_set_size(launch_ap_btn, lv_pct(100), 50);
-            lv_obj_align(launch_ap_btn, LV_ALIGN_TOP_MID, 0, 300);
-            lv_obj_set_style_bg_color(launch_ap_btn, lv_color_hex(Colors::SUCCESS), LV_PART_MAIN);
-            lv_obj_add_event_cb(launch_ap_btn, WiFiManager::launchAPModeEventHandler, LV_EVENT_CLICKED, NULL);
-            
-            lv_obj_t* launch_ap_label = lv_label_create(launch_ap_btn);
-            
-            lv_label_set_text(launch_ap_label, LV_SYMBOL_EDIT " Key and Relay Settings");
-            lv_obj_center(launch_ap_label);
+            details = "AP Active\nSSID: " + WiFiManager::getAPSSID() +
+                "\nPassword: " + WiFiManager::getAPPassword() + "\nIP: " + WiFiManager::getAPIP();
         }
-
-        lv_obj_t* clients_btn=lv_btn_create(main_container);
-        lv_obj_set_size(clients_btn,lv_pct(100),45);
-        lv_obj_align(clients_btn,LV_ALIGN_TOP_MID,0,WiFiManager::isAPModeActive()?460:360);
-        lv_obj_add_event_cb(clients_btn,[](lv_event_t*) {
-            App::resetActivityTimer();Settings::showPinVerificationScreen(true);
-        },LV_EVENT_CLICKED,nullptr);
-        lv_obj_t* clients_label=lv_label_create(clients_btn);lv_label_set_text(clients_label,"Authorized Clients");lv_obj_center(clients_label);
-
-        // Back button - old style at top left
-        lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
-        lv_obj_set_size(back_btn, 40, 40);
-        lv_obj_align(back_btn, LV_ALIGN_TOP_LEFT, 10, 10);
-        lv_obj_add_event_cb(back_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_SIGNER_STATUS);
-
-        lv_obj_t* back_label = lv_label_create(back_btn);
-        lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-        lv_obj_center(back_label);
-
-        // Style for Back button (transparent with white border)
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x000000), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_0, LV_PART_MAIN);
-        lv_obj_set_style_border_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_border_width(back_btn, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_radius(back_btn, 5, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x424242), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_STATE_PRESSED);
-
-        // Set WiFi status label reference
-        WiFiManager::setMainStatusLabel(main_wifi_status_label);
-        Layout::column(main_container, 12);
-        lv_obj_set_style_pad_top(main_container, 60, 0);
-
+        auto menu = SettingsView::menu(status.c_str(), details.length() ? details.c_str() : nullptr,
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SIGNER_STATUS); },
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS_SUB); },
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_WIFI); },
+            [](lv_event_t*) { App::resetActivityTimer(); Settings::showPinVerificationScreen(true); },
+            [](lv_event_t*) { App::resetActivityTimer(); Settings::showPinVerificationScreen(); },
+            [](lv_event_t* event) { WiFiManager::exitAPModeEventHandler(event); },
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_INFO); },
+            rebootDeviceEventHandler);
+        main_wifi_status_label = menu.wifiStatus;
+        WiFiManager::setMainStatusLabel(main_wifi_status_label, true);
     }
-    
+
     void createWiFiScreen() {
         // Pause background operations for better touch performance
         WiFiManager::pauseBackgroundOperations(true);
@@ -682,258 +587,56 @@ namespace UI {
     }
     
     void createSettingsSubScreen() {
-        // Create main container
-        lv_obj_t* main_container = lv_obj_create(lv_scr_act());
-        lv_obj_set_size(main_container, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(main_container, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_width(main_container, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(main_container, 10, LV_PART_MAIN);
-                
-        // Back button
-        lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
-        lv_obj_set_size(back_btn, 40, 40);
-        lv_obj_align(back_btn, LV_ALIGN_TOP_LEFT, 10, 10);
-        lv_obj_add_event_cb(back_btn, settingsBackEventHandler, LV_EVENT_CLICKED, NULL);
-
-        // Ensure back button is on top
-        lv_obj_move_foreground(back_btn);
-
-        lv_obj_t* back_label = lv_label_create(back_btn);
-        lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-        lv_obj_center(back_label);
-
-        // Style for Back button (transparent with white border)
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x000000), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_0, LV_PART_MAIN);
-        lv_obj_set_style_border_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_border_width(back_btn, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_radius(back_btn, 5, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x424242), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_STATE_PRESSED);
-
-        // Title
-        lv_obj_t* title = lv_label_create(main_container);
-        lv_label_set_text(title, "Device Settings");
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-        lv_obj_set_style_text_font(title, Fonts::FONT_LARGE, LV_PART_MAIN);
-        lv_obj_set_style_text_color(title, lv_color_hex(Colors::TEXT), 0);
-
-        lv_obj_t* rotate_btn = lv_btn_create(main_container);
-        lv_obj_set_size(rotate_btn, 160, 40);
-        lv_obj_align(rotate_btn, LV_ALIGN_TOP_LEFT, 0, 90);
-        lv_obj_set_style_bg_color(rotate_btn, lv_color_hex(Colors::PRIMARY), LV_PART_MAIN);
-        lv_obj_add_event_cb(rotate_btn, [](lv_event_t *e) {
-            App::resetActivityTimer();
-            Display::setRotation(Display::getRotation() + 1);
-        }, LV_EVENT_CLICKED, NULL);
-        lv_obj_t* rotate_label = lv_label_create(rotate_btn);
-        lv_label_set_text(rotate_label, "Rotate Display");
-        lv_obj_center(rotate_label);
-
-        lv_obj_t* wake_row = lv_obj_create(main_container);
-        Layout::row(wake_row, 44);
-        lv_obj_t* wake_label = lv_label_create(wake_row);
-        lv_label_set_text(wake_label, "Wake screen on signing");
-        lv_obj_set_flex_grow(wake_label, 1);
-        lv_obj_set_width(wake_label, 0);
-        lv_label_set_long_mode(wake_label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(wake_label, Fonts::FONT_DEFAULT, 0);
-        lv_obj_set_style_text_color(wake_label, lv_color_hex(Colors::TEXT), 0);
-        wake_screen_on_signing_switch = lv_switch_create(wake_row);
-        lv_obj_set_size(wake_screen_on_signing_switch, 44, 24);
-        if (Settings::getWakeScreenOnSigning()) {
-            lv_obj_add_state(wake_screen_on_signing_switch, LV_STATE_CHECKED);
-        }
-        lv_obj_add_event_cb(wake_screen_on_signing_switch, [](lv_event_t* e) {
-            App::resetActivityTimer();
-        }, LV_EVENT_VALUE_CHANGED, NULL);
-
-        lv_obj_t* wake_help = lv_label_create(main_container);
-        lv_label_set_text(wake_help, "When off, touch the screen to wake it.");
-        lv_obj_set_style_text_font(wake_help, Fonts::FONT_SMALL, 0);
-        lv_obj_set_style_text_color(wake_help, lv_color_hex(Colors::TEXT), 0);
-
-        // AP Password
-        lv_obj_t* ap_password_label = lv_label_create(main_container);
-        lv_label_set_text(ap_password_label, "AP Password:");
-        lv_obj_align(ap_password_label, LV_ALIGN_TOP_LEFT, 0, 170);
-        lv_obj_set_style_text_color(ap_password_label, lv_color_hex(Colors::TEXT), 0);
-
-        ap_password_textarea = lv_textarea_create(main_container);
-        lv_obj_set_size(ap_password_textarea, lv_pct(100), 40);
-        lv_obj_align(ap_password_textarea, LV_ALIGN_TOP_LEFT, 120, 160);
-        lv_textarea_set_text(ap_password_textarea, Settings::getAPPassword().c_str());
-        lv_textarea_set_one_line(ap_password_textarea, true);
-        lv_obj_add_event_cb(ap_password_textarea, [](lv_event_t *e) {
-            lv_event_code_t code = lv_event_get_code(e);
-            if (code == LV_EVENT_CLICKED) {
-                // Reset activity timer on text area click
+        auto view = SettingsView::device(Settings::getWakeScreenOnSigning(), Display::getRotation(),
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); },
+            [](lv_event_t* event) {
                 App::resetActivityTimer();
-                if (ap_password_keyboard != NULL) {
-                    lv_keyboard_set_textarea(ap_password_keyboard, ap_password_textarea);
-                    lv_obj_clear_flag(ap_password_keyboard, LV_OBJ_FLAG_HIDDEN);
-                    
-                    // Hide PIN and Save buttons when keyboard is shown
-                    if (settings_pin_btn != NULL) lv_obj_add_flag(settings_pin_btn, LV_OBJ_FLAG_HIDDEN);
-                    if (settings_save_btn != NULL) lv_obj_add_flag(settings_save_btn, LV_OBJ_FLAG_HIDDEN);
+                if (!SettingsActions::saveWakeSwitch(lv_event_get_target(event)))
+                    showErrorToast("Could not save setting");
+            },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                Display::setRotation(Display::getRotation() + 1);
+                lv_label_set_text_fmt(rotation_value_label, "%u° " LV_SYMBOL_REFRESH,
+                    unsigned(Display::getRotation()) * 90);
+                lv_obj_update_layout(lv_scr_act());
+            },
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_AP_PASSWORD); },
+            [](lv_event_t*) { App::resetActivityTimer(); Settings::showPinManagementScreen(); });
+        rotation_value_label = view.angle;
+    }
+
+    void createAPPasswordScreen() {
+        auto editor = SettingsView::editor(Settings::getAPPassword().c_str(),
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS_SUB); },
+            [](lv_event_t*) {
+                App::resetActivityTimer();
+                auto result = SettingsActions::savePasswordDraft(ap_password_textarea);
+                if (result == SettingsActions::PasswordSave::Invalid) {
+                    showErrorToast("Use 8-63 characters");
+                    return;
                 }
-            }
-        }, LV_EVENT_CLICKED, NULL);
-
-        // PIN Management button
-        settings_pin_btn = lv_btn_create(main_container);
-        lv_obj_set_size(settings_pin_btn, 120, 40);
-        lv_obj_align(settings_pin_btn, LV_ALIGN_TOP_LEFT, 0, 220);
-        lv_obj_set_style_bg_color(settings_pin_btn, lv_color_hex(Colors::WARNING), LV_PART_MAIN);
-        lv_obj_add_event_cb(settings_pin_btn, [](lv_event_t *e) {
-            lv_event_code_t code = lv_event_get_code(e);
-            if (code == LV_EVENT_CLICKED) {
-                // Reset activity timer on PIN button click
-                App::resetActivityTimer();
-                Settings::showPinManagementScreen();
-            }
-        }, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t* pin_label = lv_label_create(settings_pin_btn);
-        lv_label_set_text(pin_label, "Change PIN");
-        lv_obj_center(pin_label);
-
-        // Save button
-        settings_save_btn = lv_btn_create(main_container);
-        lv_obj_set_size(settings_save_btn, 100, 40);
-        lv_obj_align(settings_save_btn, LV_ALIGN_TOP_RIGHT, 0, 220);
-        lv_obj_set_style_bg_color(settings_save_btn, lv_color_hex(Colors::SUCCESS), LV_PART_MAIN);
-        lv_obj_add_event_cb(settings_save_btn, settingsSaveEventHandler, LV_EVENT_CLICKED, NULL);
-
-        lv_obj_t* save_label = lv_label_create(settings_save_btn);
-        lv_label_set_text(save_label, "Save");
-        lv_obj_center(save_label);
-
-        ap_password_keyboard = lv_keyboard_create(lv_scr_act());
-        lv_obj_add_flag(ap_password_keyboard, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_event_cb(ap_password_keyboard, apPasswordKBEventHandler, LV_EVENT_ALL, NULL);
-
-        // Set UI element references for Settings module
-        Settings::setSettingsUIElements(settings_pin_btn, settings_save_btn);
-        Settings::setAPPasswordTextArea(ap_password_textarea);
-        Layout::column(main_container, 12);
-        Layout::bindKeyboard(ap_password_keyboard, main_container);
-        lv_obj_move_foreground(back_btn);
-        lv_obj_set_style_pad_top(main_container, 60, 0);
-
+                if (result == SettingsActions::PasswordSave::Failed) {
+                    showErrorToast("Could not save password");
+                    return;
+                }
+                loadScreen(SCREEN_SETTINGS_SUB);
+                showSuccessToast("Password saved");
+            });
+        ap_password_textarea = editor.field;
     }
-    
+
     void createInfoScreen() {
-        // Create main container
-        lv_obj_t* main_container = lv_obj_create(lv_scr_act());
-        lv_obj_set_size(main_container, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(main_container, lv_color_hex(Colors::BACKGROUND), LV_PART_MAIN);
-        lv_obj_set_style_border_width(main_container, 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(main_container, 10, LV_PART_MAIN);
-
-        // Title
-        lv_obj_t* title = lv_label_create(main_container);
-        lv_label_set_text(title, "Device Information");
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-        lv_obj_set_style_text_font(title, Fonts::FONT_LARGE, LV_PART_MAIN);
-        lv_obj_set_style_text_color(title, lv_color_hex(Colors::TEXT), 0);
-
-        // Nostr Relay info
-        lv_obj_t* relay_info_label = lv_label_create(main_container);
-        lv_label_set_text(relay_info_label, "Nostr Relay:");
-        lv_obj_align(relay_info_label, LV_ALIGN_TOP_LEFT, 0, 60);
-        lv_obj_set_style_text_font(relay_info_label, Fonts::FONT_DEFAULT, LV_PART_MAIN);
-        lv_obj_set_style_text_color(relay_info_label, lv_color_hex(Colors::TEXT), 0);
-
-        lv_obj_t* relay_url_label = lv_label_create(main_container);
-        lv_label_set_text(relay_url_label, RemoteSigner::getRelayUrl().c_str());
-        lv_obj_align(relay_url_label, LV_ALIGN_TOP_LEFT, 0, 80);
-        lv_obj_set_style_text_font(relay_url_label, Fonts::FONT_SMALL, LV_PART_MAIN);
-        lv_obj_set_style_text_color(relay_url_label, lv_color_hex(Colors::TEXT), 0);
-        lv_label_set_long_mode(relay_url_label, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(relay_url_label, lv_pct(90));
-
-        // Wallet Service Public Key
-        lv_obj_t* wallet_pubkey_label = lv_label_create(main_container);
-        lv_label_set_text(wallet_pubkey_label, "User Public Key:");
-        lv_obj_align(wallet_pubkey_label, LV_ALIGN_TOP_LEFT, 0, 115);
-        lv_obj_set_style_text_font(wallet_pubkey_label, Fonts::FONT_DEFAULT, LV_PART_MAIN);
-        lv_obj_set_style_text_color(wallet_pubkey_label, lv_color_hex(Colors::TEXT), 0);
-
-        lv_obj_t* wallet_pubkey_value = lv_label_create(main_container);
-        lv_label_set_text(wallet_pubkey_value, RemoteSigner::getPublicKey().c_str());
-        lv_obj_align(wallet_pubkey_value, LV_ALIGN_TOP_LEFT, 0, 135);
-        lv_obj_set_style_text_font(wallet_pubkey_value, Fonts::FONT_SMALL, LV_PART_MAIN);
-        lv_obj_set_style_text_color(wallet_pubkey_value, lv_color_hex(Colors::TEXT), 0);
-        lv_label_set_long_mode(wallet_pubkey_value, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(wallet_pubkey_value, lv_pct(90));
-
-        // Software Version
-        lv_obj_t* version_label = lv_label_create(main_container);
-        lv_label_set_text(version_label, "Software Version:");
-        lv_obj_align(version_label, LV_ALIGN_TOP_LEFT, 0, 225);
-        lv_obj_set_style_text_font(version_label, Fonts::FONT_DEFAULT, LV_PART_MAIN);
-        lv_obj_set_style_text_color(version_label, lv_color_hex(Colors::TEXT), 0);
-
-        lv_obj_t* version_value = lv_label_create(main_container);
-        lv_label_set_text(version_value, App::getVersion().c_str());
-        lv_obj_align(version_value, LV_ALIGN_TOP_LEFT, 0, 245);
-        lv_obj_set_style_text_font(version_value, Fonts::FONT_SMALL, LV_PART_MAIN);
-        lv_obj_set_style_text_color(version_value, lv_color_hex(Colors::TEXT), 0);
-
-        // Hardware Information
-        lv_obj_t* hardware_label = lv_label_create(main_container);
-        lv_label_set_text(hardware_label, "Hardware Information:");
-        lv_obj_align(hardware_label, LV_ALIGN_TOP_LEFT, 0, 280);
-        lv_obj_set_style_text_font(hardware_label, Fonts::FONT_DEFAULT, LV_PART_MAIN);
-        lv_obj_set_style_text_color(hardware_label, lv_color_hex(Colors::TEXT), 0);
-
-        lv_obj_t* hardware_info = lv_label_create(main_container);
-        String hardware_text = "ESP32 - WT32-SC01\n";
-        hardware_text += "Free Heap: " + String(ESP.getFreeHeap()) + " bytes\n";
-        hardware_text += "WiFi MAC: " + WiFi.macAddress() + "\n";
-
-        if (WiFiManager::isConnected()) {
-            hardware_text += "WiFi: Connected (" + WiFiManager::getSSID() + ")\n";
-            hardware_text += "IP: " + WiFiManager::getLocalIP();
-        } else {
-            hardware_text += "WiFi: Not Connected";
-        }
-
-        lv_label_set_text(hardware_info, hardware_text.c_str());
-        lv_obj_align(hardware_info, LV_ALIGN_TOP_LEFT, 0, 300);
-        lv_obj_set_style_text_font(hardware_info, Fonts::FONT_SMALL, LV_PART_MAIN);
-        lv_obj_set_style_text_color(hardware_info, lv_color_hex(Colors::TEXT), 0);
-        lv_label_set_long_mode(hardware_info, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(hardware_info, lv_pct(90));
-
-        // Back button
-        lv_obj_t* back_btn = lv_btn_create(lv_scr_act());
-        lv_obj_set_size(back_btn, 40, 40);
-        lv_obj_align(back_btn, LV_ALIGN_TOP_LEFT, 10, 10);
-        lv_obj_add_event_cb(back_btn, navigationEventHandler, LV_EVENT_CLICKED, (void*)SCREEN_SETTINGS);
-
-        lv_obj_t* back_label = lv_label_create(back_btn);
-        lv_label_set_text(back_label, LV_SYMBOL_LEFT);
-        lv_obj_center(back_label);
-
-        // Style for Back button (transparent with white border)
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x000000), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_0, LV_PART_MAIN);
-        lv_obj_set_style_border_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_border_width(back_btn, 2, LV_PART_MAIN);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
-        lv_obj_set_style_radius(back_btn, 5, LV_PART_MAIN);
-        lv_obj_set_style_bg_color(back_btn, lv_color_hex(0x424242), LV_STATE_PRESSED);
-        lv_obj_set_style_bg_opa(back_btn, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_set_style_text_color(back_btn, lv_color_hex(0xFFFFFF), LV_STATE_PRESSED);
-        Layout::column(main_container, 12);
-        lv_obj_set_style_pad_top(main_container, 60, 0);
-
+        String heap = String(ESP.getFreeHeap()) + " bytes";
+        String wifi = WiFiManager::isAPModeActive() ? "AP Mode Active" :
+            (WiFiManager::isConnected() ? WiFiManager::getSSID() : "Not connected");
+        String ip = WiFiManager::isAPModeActive() ? WiFiManager::getAPIP() :
+            (WiFiManager::isConnected() ? WiFiManager::getLocalIP() : "Not connected");
+        DeviceInfoView::page(RemoteSigner::getRelayUrl().c_str(), RemoteSigner::getPublicKey().c_str(),
+            App::getVersion().c_str(), heap.c_str(), WiFi.macAddress().c_str(), wifi.c_str(), ip.c_str(),
+            [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); });
     }
-    
+
     void showMessage(String title, String message) {
         // Create message overlay
         lv_obj_t* msg_overlay = lv_obj_create(lv_scr_act());
@@ -1158,73 +861,6 @@ namespace UI {
             
             screen_state_t target_screen = (screen_state_t)(uintptr_t)lv_event_get_user_data(e);
             loadScreen(target_screen);
-        }
-    }
-    
-    void settingsSaveEventHandler(lv_event_t* e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        if (code == LV_EVENT_CLICKED) {
-            // Reset activity timer on settings save
-            App::resetActivityTimer();
-            
-            // Get AP password from text area
-            if (ap_password_textarea != NULL) {
-                const char* text = lv_textarea_get_text(ap_password_textarea);
-                Settings::setAPPassword(String(text));
-                Serial.println("AP password updated from text area: " + Settings::getAPPassword());
-            }
-            
-            if (wake_screen_on_signing_switch != NULL) {
-                Settings::setWakeScreenOnSigning(
-                    lv_obj_has_state(wake_screen_on_signing_switch, LV_STATE_CHECKED));
-            }
-            Settings::saveToPreferences();
-            showMessage("Settings Saved", "Device settings saved.");
-            
-            // Return to main settings screen
-            loadScreen(SCREEN_SETTINGS);
-        }
-    }
-    
-    void settingsBackEventHandler(lv_event_t* e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        if (code == LV_EVENT_CLICKED) {
-            loadScreen(SCREEN_SETTINGS);
-        }
-    }
-    
-    void apPasswordKBEventHandler(lv_event_t* e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        lv_obj_t* kb = lv_event_get_target(e);
-
-        if (code == LV_EVENT_READY) {
-            // Reset activity timer on keyboard input
-            App::resetActivityTimer();
-            lv_obj_t* ta = lv_keyboard_get_textarea(kb);
-            const char* text = lv_textarea_get_text(ta);
-            Settings::setAPPassword(String(text));
-            
-            Serial.println("AP password changed to: " + Settings::getAPPassword());
-            
-            lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-            
-            // Show the PIN and Save buttons when keyboard is hidden
-            if (settings_pin_btn != NULL && lv_obj_is_valid(settings_pin_btn)) {
-                lv_obj_clear_flag(settings_pin_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-            if (settings_save_btn != NULL && lv_obj_is_valid(settings_save_btn)) {
-                lv_obj_clear_flag(settings_save_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-        } else if (code == LV_EVENT_CANCEL) {
-            lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-            
-            // Show the PIN and Save buttons when keyboard is hidden
-            if (settings_pin_btn != NULL && lv_obj_is_valid(settings_pin_btn)) {
-                lv_obj_clear_flag(settings_pin_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-            if (settings_save_btn != NULL && lv_obj_is_valid(settings_save_btn)) {
-                lv_obj_clear_flag(settings_save_btn, LV_OBJ_FLAG_HIDDEN);
-            }
         }
     }
     

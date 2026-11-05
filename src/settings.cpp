@@ -12,14 +12,7 @@ namespace Settings {
     static Preferences preferences;
     
     // Settings data
-    static String ap_password = "GoodMorning21";
     static String current_pin = "1234";
-    static bool wake_screen_on_signing = true;
-    
-    // UI element references
-    static lv_obj_t *settings_pin_btn = NULL;
-    static lv_obj_t *settings_save_btn = NULL;
-    static lv_obj_t *ap_password_textarea = NULL;
     
     // PIN management UI elements
     static lv_obj_t *pin_management_screen = NULL;
@@ -51,30 +44,13 @@ namespace Settings {
     void resetToDefaults() {
         preferences.begin("config", false);
         preferences.clear();
-        ap_password = "GoodMorning21";
         current_pin = "1234";
-        wake_screen_on_signing = true;
         preferences.end();
-        saveToPreferences();
+        saveAPPassword("GoodMorning21");
+        saveWakeScreenOnSigning(true);
         Serial.println("Settings reset to defaults");
     }
         
-    String getAPPassword() {
-        return ap_password;
-    }
-    
-    void setAPPassword(const String& password) {
-        ap_password = password;
-    }
-
-    bool getWakeScreenOnSigning() {
-        return wake_screen_on_signing;
-    }
-
-    void setWakeScreenOnSigning(bool enabled) {
-        wake_screen_on_signing = enabled;
-    }
-    
     void setCurrentPin(const String& pin) {
         current_pin = pin;
         preferences.begin("pin-config", false);
@@ -89,89 +65,13 @@ namespace Settings {
         
     // Persistence
     void loadFromPreferences() {
-        // Load shop settings
-        preferences.begin("shop-config", true);
-        ap_password = preferences.getString("ap_password", "GoodMorning21");
-        wake_screen_on_signing = preferences.getBool("wake_signing", true);
-        preferences.end();
-        
+        loadDeviceSettings();
+
         // Load PIN
         preferences.begin("pin-config", true);
         current_pin = preferences.getString("pin", "1234");
         preferences.end();
         Serial.println("PIN loaded from preferences");
-    }
-    
-    void saveToPreferences() {
-        preferences.begin("shop-config", false);
-        if (ap_password_textarea != NULL) {
-            ap_password = String(lv_textarea_get_text(ap_password_textarea));
-        }
-        preferences.putString("ap_password", ap_password);
-        preferences.putBool("wake_signing", wake_screen_on_signing);
-        preferences.end();
-        Serial.println("Saved settings");
-    }
-    
-    // UI element setters
-    void setSettingsUIElements(lv_obj_t *pin_btn, lv_obj_t *save_btn) {
-        settings_pin_btn = pin_btn;
-        settings_save_btn = save_btn;
-    }
-    
-    void setAPPasswordTextArea(lv_obj_t *textarea) {
-        ap_password_textarea = textarea;
-    }
-    
-    // Settings event handlers
-    void settingsSaveEventHandler(lv_event_t *e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        if (code == LV_EVENT_CLICKED) {
-            // Get the current shop name from the text area
-            
-            saveToPreferences();
-            UI::showMessage("Settings Saved", "Shop settings have been saved successfully.");
-        }
-    }
-    
-    void settingsBackEventHandler(lv_event_t *e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        if (code == LV_EVENT_CLICKED) {
-            // This would need to be handled by the UI module
-            // For now, just log that back was pressed
-            Serial.println("Settings back button pressed");
-        }
-    }
-    
-    void apPasswordKBEventHandler(lv_event_t *e) {
-        lv_event_code_t code = lv_event_get_code(e);
-        lv_obj_t *kb = lv_event_get_target(e);
-        
-        if (code == LV_EVENT_READY) {
-            lv_obj_t *ta = lv_keyboard_get_textarea(kb);
-            const char *text = lv_textarea_get_text(ta);
-            ap_password = String(text);
-            
-            Serial.println("AP password changed to: " + ap_password);
-            
-            lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-            // Show the PIN and Save buttons when keyboard is hidden
-            if (settings_pin_btn != NULL && lv_obj_is_valid(settings_pin_btn)) {
-                lv_obj_clear_flag(settings_pin_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-            if (settings_save_btn != NULL && lv_obj_is_valid(settings_save_btn)) {
-                lv_obj_clear_flag(settings_save_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-        } else if (code == LV_EVENT_CANCEL) {
-            lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
-            // Show the PIN and Save buttons when keyboard is hidden
-            if (settings_pin_btn != NULL && lv_obj_is_valid(settings_pin_btn)) {
-                lv_obj_clear_flag(settings_pin_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-            if (settings_save_btn != NULL && lv_obj_is_valid(settings_save_btn)) {
-                lv_obj_clear_flag(settings_save_btn, LV_OBJ_FLAG_HIDDEN);
-            }
-        }
     }
     
     // PIN Management UI

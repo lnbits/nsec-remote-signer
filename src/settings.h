@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "device_settings.h"
 #include <Preferences.h>
 #include <lvgl.h>
 
@@ -9,12 +10,6 @@ namespace Settings {
     void init();
     void cleanup();
         
-    String getAPPassword();
-    void setAPPassword(const String& password);
-
-    bool getWakeScreenOnSigning();
-    void setWakeScreenOnSigning(bool enabled);
-    
     // Bunker configuration
     String getBunkerUrl();
     void setBunkerUrl(const String& url);
@@ -25,12 +20,6 @@ namespace Settings {
     
     // Persistence
     void loadFromPreferences();
-    void saveToPreferences();
-    
-    // UI Event handlers
-    void settingsSaveEventHandler(lv_event_t *e);
-    void settingsBackEventHandler(lv_event_t *e);
-    void apPasswordKBEventHandler(lv_event_t *e);
     
     // PIN management UI
     void showPinManagementScreen();
@@ -51,8 +40,4 @@ namespace Settings {
     void pinVerificationQRCancelEventHandler(lv_event_t *e);
     void cleanupPinVerificationQRKeyboard();
     
-    // UI element references for keyboard handling
-    void setSettingsUIElements(lv_obj_t *pin_btn, lv_obj_t *save_btn);
-    void setShopNameTextArea(lv_obj_t *textarea);
-    void setAPPasswordTextArea(lv_obj_t *textarea);
 }

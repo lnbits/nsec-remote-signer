@@ -1,0 +1,40 @@
+#pragma once
+#include "Arduino.h"
+#include <map>
+#include <cassert>
+
+// In-memory NVS replacement with controllable open/write failures.
+class Preferences {
+    bool open = false;
+public:
+    inline static std::map<String, String> strings;
+    inline static std::map<String, bool> bools;
+    inline static bool failOpen = false;
+    inline static bool failWrite = false;
+    bool begin(const char* name, bool = false) {
+        assert(String(name) == "shop-config");
+        open = !failOpen;
+        return open;
+    }
+    void end() { open = false; }
+    String getString(const char* key, const char* fallback) {
+        assert(open);
+        return strings.count(key) ? strings[key] : String(fallback);
+    }
+    bool getBool(const char* key, bool fallback) {
+        assert(open);
+        return bools.count(key) ? bools[key] : fallback;
+    }
+    size_t putString(const char* key, const String& value) {
+        assert(open);
+        if (failWrite) return 0;
+        strings[key] = value;
+        return value.length();
+    }
+    size_t putBool(const char* key, bool value) {
+        assert(open);
+        if (failWrite) return 0;
+        bools[key] = value;
+        return sizeof(uint8_t);
+    }
+};
