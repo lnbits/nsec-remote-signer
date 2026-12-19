@@ -6,7 +6,7 @@
  * timers are owned by WiFiManager.
  * 
  * @author BlackCoffee bc@lnbits.com
- * @version 1.0.0
+ * @version 2.0.0
  * @date 07-2025
  */
 

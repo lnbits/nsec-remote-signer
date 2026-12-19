@@ -284,7 +284,7 @@ int main(int argc, char** argv) {
         render(dir, ("client-confirm-" + orientation).c_str());
         lv_obj_clean(lv_scr_act());
         auto info = DeviceInfoView::page("wss://relay.example.com/a/long/path/that/must/wrap/in/portrait",
-            key, "v1.1.3", "186432 bytes", "28:84:85:49:70:44",
+            key, "v2.0.0", "186432 bytes", "28:84:85:49:70:44",
             "A-very-long-WiFi-network-name-12345", "192.168.100.123", click);
         lv_obj_update_layout(info.root);
         textFits(info.root);

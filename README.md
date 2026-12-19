@@ -2,6 +2,8 @@
 
 A hardware Nostr remote signer implementing NIP-46 (Nostr Connect) protocol for secure event signing
 
+[v2.0.0 release notes and upgrade instructions](docs/release-notes-v2.0.0.md)
+
 ## Overview
 
 This is a hardware-based Nostr remote signer built for the Guition JC3248W535 3.5" ESP32-S3 development board with touch screen display. The device implements the NIP-46 (Nostr Connect) protocol to provide secure remote signing services for Nostr events while keeping private keys isolated on the hardware device.
@@ -36,10 +38,10 @@ The project pins Espressif32 6.12.0 / Arduino ESP32 2.0.17. The display
 library is not compatible with the changed SPI API in Arduino 3.3.11.
 Use the checked-in configuration for both terminal and editor builds.
 
-PlatformIO fetches [Arduino Nostr v2](https://github.com/lnbits/arduino-nostr/tree/codex/arduino-nostr-v2)
-from the `codex/arduino-nostr-v2` development branch. Run `pio run` with Git
+PlatformIO fetches [Arduino Nostr 2.0.0](https://github.com/lnbits/arduino-nostr/releases/tag/2.0.0)
+from the `2.0.0` release tag. Run `pio run` with Git
 installed. Keep `lib/` free of other Nostr copies so they cannot shadow
-`<Nostr.h>`. The [v2 migration guide](https://github.com/lnbits/arduino-nostr/blob/codex/arduino-nostr-v2/docs/migration.md)
+`<Nostr.h>`. The [v2 migration guide](https://github.com/lnbits/arduino-nostr/blob/2.0.0/docs/migration.md)
 describes the library API and the opt-in legacy support.
 
 Upload writes only the currently selected application slot after validating

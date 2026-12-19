@@ -215,7 +215,7 @@ to generate a missing or obsolete AP password and saves it in
 ### Nostr dependency
 
 The [PlatformIO configuration](platformio.ini) selects the
-[Arduino Nostr v2 branch](https://github.com/lnbits/arduino-nostr/tree/codex/arduino-nostr-v2).
+[Arduino Nostr 2.0.0 release](https://github.com/lnbits/arduino-nostr/releases/tag/2.0.0).
 Its bundled libsecp256k1 supplies Schnorr signing and verification. Only the
 historical benchmark environments compile the pre-v2 Nostr sources.
 
@@ -317,5 +317,5 @@ Persist value → Update active setting on success, retain previous value on fai
 ### Key Dependencies
 - `moononournation/GFX Library for Arduino@1.4.7` drives the display.
 - `lvgl/lvgl@^8.1.0` provides the UI.
-- `lnbits/arduino-nostr` on `codex/arduino-nostr-v2` supplies relay and cryptographic operations.
+- `lnbits/arduino-nostr` at tag `2.0.0` supplies relay and cryptographic operations.
 - `bblanchon/ArduinoJson@^6.21.0` handles application JSON.
