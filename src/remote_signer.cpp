@@ -1,12 +1,14 @@
-#include "crypto_cache.h"
+#include "signer_protocol.h"
+#include <mbedtls/platform_util.h>
 #include "bounded_json.h"
 #include "ui_updates.h"
 #include "remote_signer.h"
 #include "relay_state.h"
-#include "relay_protocol.h"
+#include "signer_relays.h"
 #include "relay_worker.h"
 #include "crypto_worker.h"
 #include <memory>
+#include <algorithm>
 #include <deque>
 #include "client_policy.h"
 #include "client_policy_json.h"
@@ -20,11 +22,6 @@
 #include <time.h>
 #include <esp_sntp.h>
 #include "lvgl.h"
-
-// Import Nostr library components from lib/ folder
-#include "../lib/nostr/nostr.h"
-#include "../lib/nostr/nip44/nip44.h"
-#include "../lib/nostr/nip19.h"
 
 namespace RemoteSigner
 {
@@ -49,7 +46,7 @@ namespace RemoteSigner
     static const char* signerNamespace="signer";
 #endif
     // Configuration
-    static String relayUrl = "";
+    static Nostr::RelayPool relays;
 
     // User's keypair (for signing actual events)
     static String userPrivateKeyHex = "";
@@ -76,15 +73,12 @@ namespace RemoteSigner
     }
 
 
-    // Client management constants
-
-    // Forward declarations for helper functions
-    void generateDeviceKeypair();
-
     // Connection state
     static bool signer_initialized = false;
     static uint32_t identityGeneration = 0;
     static uint32_t requestGeneration = 0; // Main-task request context, carried through async stages.
+
+    static bool requestLegacy = false; // One request is active until its approval and reply finish.
 
     // SNTP runs in the network stack, never waiting for a reply on the UI task.
     static bool timeSyncStarted = false;
@@ -96,7 +90,6 @@ namespace RemoteSigner
 
     // Memory allocation for JSON documents
     static DynamicJsonDocument eventDoc(0);
-    static DynamicJsonDocument eventParamsDoc(0);
 
     void init()
     {
@@ -129,84 +122,81 @@ namespace RemoteSigner
         Serial.println("RemoteSigner::cleanup() - Remote Signer module cleaned up");
     }
 
+    static String randomHex() {
+        // Persistable secrets need the original bytes. Key::generate() creates
+        // a non-exportable identity, so import the same random hex we store.
+        uint8_t bytes[32];
+        char hex[65];
+        constexpr char digits[] = "0123456789abcdef";
+        esp_fill_random(bytes, sizeof bytes);
+        for (size_t i = 0; i < sizeof bytes; ++i) {
+            hex[2*i] = digits[bytes[i] >> 4];
+            hex[2*i+1] = digits[bytes[i] & 15];
+        }
+        hex[64] = 0;
+        String result(hex);
+        mbedtls_platform_zeroize(bytes, sizeof bytes);
+        mbedtls_platform_zeroize(hex, sizeof hex);
+        return result;
+    }
+
+#ifdef SIGNER_HARDWARE_TEST
+    static String testSecret(char digit) {
+        return String("000000000000000000000000000000000000000000000000000000000000000") + digit;
+    }
+    static String testClient() {
+        Nostr::Key key;
+        return key.load(testSecret('3').c_str()) ? key.publicKey() : "";
+    }
+#endif
+
+    static void activateKeys(std::unique_ptr<CryptoWorker::Keys> keys, String user, String device) {
+        RelayWorker::invalidate();
+        keys->identity = ++identityGeneration;
+        devicePrivateKeyHex = std::move(device);
+        userPrivateKeyHex = std::move(user);
+        devicePublicKeyHex = keys->device.publicKey();
+        userPublicKeyHex = keys->user.publicKey();
+        CryptoWorker::setKeys(std::move(keys));
+    }
+
+    static bool installKeys(String user, String device) {
+        std::unique_ptr<CryptoWorker::Keys> keys(new (std::nothrow) CryptoWorker::Keys);
+        user.toLowerCase();
+        device.toLowerCase();
+        if (!keys || device.length() != 64 || !keys->device.load(device.c_str()) ||
+            (!user.isEmpty() && (user.length() != 64 || !keys->user.load(user.c_str())))) return false;
+        activateKeys(std::move(keys), std::move(user), std::move(device));
+        return true;
+    }
+
     void loadConfigFromPreferences()
     {
-        CryptoWorker::invalidate();
-        ++identityGeneration;
-        RelayWorker::invalidate();
+        const bool resume = RelayWorker::wanted();
+        if (resume) disconnect();
         Preferences prefs;
-        prefs.begin(signerNamespace, true); // Read-only
-
-        relayUrl = prefs.getString("relay_url", "wss://relay.nostrconnect.com");
-
-        userPrivateKeyHex = prefs.getString("usr_priv_key", "");
-        if (userPrivateKeyHex.length() == 0)
-        {
-            // Migration: check for old "private_key" preference
-            userPrivateKeyHex = prefs.getString("private_key", "");
+        if (!prefs.begin(signerNamespace, false)) {
+            disconnect();
+            devicePublicKeyHex = "";
+            Serial.println("RemoteSigner: Cannot load signer settings");
+            return;
+        }
+        const bool savedList = prefs.isKey("relay_urls");
+        const String saved = prefs.getString(savedList ? "relay_urls" : "relay_url", "");
+        if (!Relay::load(relays, savedList ? saved.c_str() : nullptr, saved.c_str())) {
+            relays = Nostr::RelayPool{};
+            Serial.println("Invalid saved relay list. Update Key and Relay Settings.");
         }
 
-        if (userPrivateKeyHex.length() == 64)
-        {
-            try
-            {
-                int byteSize = 32;
-                byte privateKeyBytes[byteSize];
-                fromHex(userPrivateKeyHex, privateKeyBytes, byteSize);
-                PrivateKey privKey(privateKeyBytes);
-                PublicKey pub = privKey.publicKey();
-                userPublicKeyHex = pub.toString();
-                // remove leading 2 bytes from public key
-                userPublicKeyHex = userPublicKeyHex.substring(2);
-            }
-            catch (...)
-            {
-                Serial.println("RemoteSigner: ERROR - Failed to derive user public key");
-            }
-        }
-
-        devicePrivateKeyHex = prefs.getString("dev_priv_key", "");
-
-        if (devicePrivateKeyHex.length() != 64)
-        {
-            Serial.println("RemoteSigner: No valid device keypair found, generating new one");
-            prefs.end();
-
-            generateDeviceKeypair();
-
-            Preferences writePrefs;
-            if (writePrefs.begin(signerNamespace, false))
-            {
-                Serial.println("RemoteSigner: Saving device_private_key length: " + String(devicePrivateKeyHex.length()));
-                writePrefs.putString("dev_priv_key", devicePrivateKeyHex);
-                writePrefs.putString("dev_pub_key", devicePublicKeyHex);
-                writePrefs.end();
-                Serial.println("RemoteSigner: Device keypair saved (immutable)");
-            }
-            else
-            {
-                Serial.println("RemoteSigner: ERROR - Failed to save device keypair");
-            }
-
-            prefs.begin(signerNamespace, true);
-        }
-        else
-        {
-            try
-            {
-                int byteSize = 32;
-                byte privateKeyBytes[byteSize];
-                fromHex(devicePrivateKeyHex, privateKeyBytes, byteSize);
-                PrivateKey privKey(privateKeyBytes);
-                PublicKey pub = privKey.publicKey();
-                devicePublicKeyHex = pub.toString();
-                devicePublicKeyHex = devicePublicKeyHex.substring(2);
-            }
-            catch (...)
-            {
-                Serial.println("RemoteSigner: ERROR - Failed to derive device public key");
-            }
-        }
+#ifdef SIGNER_HARDWARE_TEST
+        String user = testSecret('1'), device = testSecret('2');
+#else
+        String user = prefs.getString("usr_priv_key", "");
+        if (user.isEmpty()) user = prefs.getString("private_key", "");
+        String device = prefs.getString("dev_priv_key", "");
+        const bool generate = !prefs.isKey("dev_priv_key");
+        if (generate) device = randomHex();
+#endif
 
         clients = ClientPolicies{};
         if (prefs.isKey("client_policy")) {
@@ -219,47 +209,45 @@ namespace RemoteSigner
         }
 
 #ifdef SIGNER_HARDWARE_TEST
-        uint8_t user[32]={},device[32]={},client[32]={};user[31]=1;device[31]=2;client[31]=3;
-        userPrivateKeyHex=toHex(user,32);devicePrivateKeyHex=toHex(device,32);
-        userPublicKeyHex=PrivateKey(user).publicKey().x();devicePublicKeyHex=PrivateKey(device).publicKey().x();
-        relayUrl="wss://relay.nostrconnect.com";
-        if(!prefs.isKey("client_policy")) {clients=ClientPolicies{};clients.add(PrivateKey(client).publicKey().x().c_str(),true);}
+        if (!prefs.isKey("client_policy")) {
+            clients = ClientPolicies{};
+            clients.add(testClient().c_str(), true);
+        }
         Serial.println("TEST,synthetic-identities-only");
 #endif
-        prefs.end();
-    }
-
-    void saveConfigToPreferences()
-    {
-        if (!trySaveConfigToPreferences())
-        {
-            Serial.println("RemoteSigner::saveConfigToPreferences() - Save failed!");
+        if (!installKeys(user, device)) {
+            // A malformed saved user key must never leave the previous user active.
+            Serial.println("RemoteSigner: Invalid stored key");
+            if (!installKeys("", device)) {
+                prefs.end();
+                disconnect();
+                devicePublicKeyHex = "";
+                return;
+            }
         }
+#ifndef SIGNER_HARDWARE_TEST
+        if (generate && (!prefs.putString("dev_priv_key", devicePrivateKeyHex) ||
+                         !prefs.putString("dev_pub_key", devicePublicKeyHex))) {
+            Serial.println("RemoteSigner: Failed to save device identity");
+            devicePublicKeyHex = "";
+        }
+#endif
+        prefs.end();
+        if (resume) connectToRelay();
     }
 
     void refreshSecretKey()
     {
-        // Generate a random 64 character hex string
-        secretKey = "";
-        for (int i = 0; i < 64; i++)
-        {
-            secretKey += "0123456789abcdef"[esp_random() % 16];
-        }
-        Serial.println("RemoteSigner::refreshSecretKey() - New secret key generated");
+        secretKey = randomHex();
     }
 
     String getBunkerUrl()
     {
-        if (devicePublicKeyHex.length() == 0 || relayUrl.length() == 0)
-        {
-            return "";
-        }
-
-        return "bunker://" + devicePublicKeyHex + "?relay=" + relayUrl + "&secret=" + secretKey;
+        return Relay::bunker(relays, devicePublicKeyHex.c_str(), secretKey.c_str()).c_str();
     }
 
     void connectToRelay() {
-        if (signer_initialized && !relayUrl.isEmpty()) RelayWorker::connect(relayUrl, devicePublicKeyHex);
+        if (signer_initialized && relays.count()) RelayWorker::connect(relays, devicePublicKeyHex);
     }
     void pauseForNetworkLoss() {
         RelayWorker::setAvailable(false);
@@ -282,8 +270,7 @@ namespace RemoteSigner
         job->operation = operation; job->peer = peer;
         job->generation = requestGeneration ? requestGeneration : RelayWorker::generation(); job->identity = identityGeneration;
         job->permission = permissionRevision;
-        job->devicePrivate = devicePrivateKeyHex; job->devicePublic = devicePublicKeyHex;
-        job->userPrivate = userPrivateKeyHex; job->userPublic = userPublicKeyHex;
+        job->legacy = requestLegacy;
         return job;
     }
     static void submitJob(CryptoWorker::Job* job) {
@@ -293,9 +280,9 @@ namespace RemoteSigner
             RelayWorker::setAvailable(false);
         } else cryptoOutstanding=true;
     }
-    static void handleDecryptedRequest(const String& requestingPubKey, const String& decryptedMessage);
+    static void handleDecryptedRequest(const String& requestingPubKey, const Nostr::Text& decryptedMessage);
 
-    void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext)
+    static void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext)
     {
         // Do not emit relay events dated at the Unix epoch before initial sync.
         // The caller can retry once the asynchronous clock has synchronized.
@@ -308,10 +295,10 @@ namespace RemoteSigner
         submitJob(job);
     }
 
-    static void handleDecryptedRequest(const String& requestingPubKey, const String& decryptedMessage) {
+    static void handleDecryptedRequest(const String& requestingPubKey, const Nostr::Text& decryptedMessage) {
         // Parse the decrypted JSON
-        DeserializationError error = nostr::json::parse(eventDoc, decryptedMessage.c_str(), decryptedMessage.length(),
-            nostr::json::MAX_REQUEST_BYTES, nostr::json::MAX_REQUEST_CAPACITY);
+        DeserializationError error = SignerProtocol::parse(eventDoc, decryptedMessage.c_str(), decryptedMessage.size(),
+            SignerProtocol::MAX_REQUEST_BYTES, SignerProtocol::MAX_REQUEST_CAPACITY);
         if (error)
         {
             Serial.println("RemoteSigner::handleSigningRequestEvent() - JSON parsing failed: " + String(error.c_str()));
@@ -319,14 +306,16 @@ namespace RemoteSigner
             return;
         }
 
-        if (!eventDoc["method"].is<const char*>() || eventDoc["method"].as<JsonString>().size() > 32) {
+        if (!SignerProtocol::text(eventDoc["method"]) || eventDoc["method"].as<JsonString>().size() > 32) {
             UI::showErrorToast("Invalid request method");
             return;
         }
-        if (!eventDoc["id"].is<const char*>() || eventDoc["id"].as<JsonString>().size()>128 ||
-            !eventDoc["params"].is<JsonArray>() || eventDoc["id"].as<JsonString>().size()!=strlen(eventDoc["id"])) { UI::showErrorToast("Invalid request fields"); return; }
+        if (!SignerProtocol::text(eventDoc["id"]) || eventDoc["id"].as<JsonString>().size() > 128 ||
+            !eventDoc["params"].is<JsonArray>()) {
+            UI::showErrorToast("Invalid request fields");
+            return;
+        }
         String method = eventDoc["method"];
-        Serial.println("RemoteSigner::handleSigningRequestEvent() - Method: " + method);
 
         if (method == Methods::CONNECT)
         {
@@ -345,6 +334,13 @@ namespace RemoteSigner
         else if (method == Methods::GET_PUBLIC_KEY)
         {
             handleGetPublicKey(eventDoc, requestingPubKey.c_str());
+        }
+        else if (method == "switch_relays")
+        {
+            const String id = eventDoc["id"].as<String>();
+            if (isClientAuthorized(requestingPubKey.c_str()))
+                submitReply(id, Relay::json(relays).c_str(), requestingPubKey);
+            else submitError(id, "Unauthorized client", requestingPubKey);
         }
         else if (method == Methods::NIP04_ENCRYPT)
         {
@@ -374,8 +370,6 @@ namespace RemoteSigner
         String requestId = doc["id"];
         String secret = doc["params"][1];
 
-        Serial.println("RemoteSigner::handleConnect() - Connect request from: " + requestingPubKey);
-
         String name = ClientMetadata::name(doc["params"][3]).c_str();
         if (isClientAuthorized(requestingPubKey.c_str()))
         {
@@ -398,8 +392,6 @@ namespace RemoteSigner
     {
         String requestId = doc["id"];
 
-        Serial.println("RemoteSigner::handleSignEvent() - Sign event request from: " + String(requestingPubKey));
-
         if (!isClientAuthorized(requestingPubKey))
         {
             Serial.println("RemoteSigner::handleSignEvent() - Client not authorized");
@@ -407,12 +399,15 @@ namespace RemoteSigner
             return;
         }
 
-        // Parse event parameters - first parameter contains the event to sign
-        String eventParams = doc["params"][0].as<String>();
-
-        // Parse the event data from the first parameter
-        DeserializationError parseError = nostr::json::parse(eventParamsDoc, eventParams.c_str(), eventParams.length(),
-            nostr::json::MAX_REQUEST_BYTES, nostr::json::MAX_REQUEST_CAPACITY);
+        JsonVariantConst value = doc["params"][0];
+        if (!SignerProtocol::text(value)) {
+            submitError(requestId, "Invalid event format", requestingPubKey);
+            return;
+        }
+        JsonString params = value.as<JsonString>();
+        DynamicJsonDocument eventParamsDoc(0);
+        DeserializationError parseError = SignerProtocol::parse(eventParamsDoc, params.c_str(), params.size(),
+            SignerProtocol::MAX_REQUEST_BYTES, SignerProtocol::MAX_REQUEST_CAPACITY);
         if (parseError)
         {
             Serial.println("RemoteSigner::handleSignEvent() - Failed to parse event params: " + String(parseError.c_str()));
@@ -420,15 +415,10 @@ namespace RemoteSigner
             return;
         }
 
-        if(!eventParamsDoc["kind"].is<uint16_t>() || !eventParamsDoc["created_at"].is<uint32_t>() ||
-           !eventParamsDoc["content"].is<const char*>() || !eventParamsDoc["tags"].is<JsonArray>()) {
-            submitError(requestId,"Invalid event fields",requestingPubKey);return;
-        }
-        for(JsonVariant tag:eventParamsDoc["tags"].as<JsonArray>()) {
-            if(!tag.is<JsonArray>()) { submitError(requestId,"Invalid tags",requestingPubKey);return; }
-            for(JsonVariant value:tag.as<JsonArray>()) if(!value.is<const char*>()) {
-                submitError(requestId,"Invalid tag value",requestingPubKey);return;
-            }
+        SignerProtocol::EventFields fields;
+        if (!fields.read(eventParamsDoc.as<JsonObjectConst>())) {
+            submitError(requestId, "Invalid event fields or tags", requestingPubKey);
+            return;
         }
         uint16_t kind=eventParamsDoc["kind"];
         if(!clients.allows(requestingPubKey,kind)) {
@@ -436,9 +426,11 @@ namespace RemoteSigner
         }
         auto* job=newJob(CryptoWorker::Operation::Sign,requestingPubKey);
         if(!job) { UI::showErrorToast("Insufficient memory"); return; }
-        job->requestId=requestId;job->data=eventParamsDoc["content"].as<String>();
-        serializeJson(eventParamsDoc["tags"],job->tags);
-        job->timestamp=eventParamsDoc["created_at"];job->kind=kind;job->completion=Relay::Completion::SignedEvent;
+        // Move the exact document shown for approval to the signing task.
+        job->requestId = requestId;
+        job->event = std::move(eventParamsDoc);
+        job->kind = kind;
+        job->completion = Relay::Completion::SignedEvent;
         if(clients.automaticFor(requestingPubKey,kind)) { submitJob(job);return; }
         approval.reset(job);approvalStarted=millis();const uint32_t token=++approvalToken;
         auto finish=[token](int choice) {
@@ -456,9 +448,11 @@ namespace RemoteSigner
         // Manual signing approvals must be visible regardless of the automatic-wake preference.
         Display::turnOnBacklight();
         Display::resetBacklightTimeout();
+        JsonString content = job->event["content"].as<JsonString>();
+        String preview(content.c_str(), std::min<size_t>(100, content.size()));
         UI::showConfirmationDialog("Sign event?", clientIdentity+
-            "...\nKind: "+String(kind)+"\nAlways: this client + kind\nContent preview:\n"+job->data.substring(0,100)+
-            (job->data.length()>100?"\n[Truncated]":""),[finish](bool approved){finish(approved?1:0);},
+            "...\nKind: "+String(kind)+"\nAlways: this client + kind\nContent preview:\n"+preview+
+            (content.size()>100?"\n[Truncated]":""),[finish](bool approved){finish(approved?1:0);},
             "Always approve",[finish](){finish(2);});
     }
 
@@ -478,10 +472,21 @@ namespace RemoteSigner
     }
     static void submitExchange(DynamicJsonDocument& doc, const char* peer, CryptoWorker::Operation op) {
         if (!isClientAuthorized(peer)) {submitError(doc["id"].as<String>(),"Unauthorized client",peer);return;}
+        if (!SignerProtocol::text(doc["params"][0]) || doc["params"][0].as<JsonString>().size() != 64 ||
+            !SignerProtocol::text(doc["params"][1])) {
+            submitError(doc["id"].as<String>(), "Invalid encryption parameters", peer);
+            return;
+        }
         auto* job = newJob(op, peer);
         if (job) {
             job->requestId = doc["id"].as<String>(); job->target = doc["params"][0].as<String>();
+            job->target.toLowerCase();
             job->data = doc["params"][1].as<String>();
+            if (job->data.length() != doc["params"][1].as<JsonString>().size()) {
+                delete job;
+                submitError(doc["id"].as<String>(), "Insufficient memory", peer);
+                return;
+            }
         }
         submitJob(job);
     }
@@ -563,7 +568,7 @@ namespace RemoteSigner
     bool revokeClient(const String& key) {
         if(!clients.remove(key.c_str()))return false;
         invalidatePermissions();
-        if(trySaveConfigToPreferences())return true;
+        if(persistClientPolicies())return true;
         UI::showErrorToast("Revoked for this session; settings save failed");return false;
     }
     void removeOldestClient() {if(clients.count)revokeClient(clients.entries[0].key.c_str());}
@@ -581,60 +586,46 @@ namespace RemoteSigner
     }
     static bool persistClientPolicies() {
         Preferences prefs;if(!prefs.begin(signerNamespace,false))return false;
-        bool saved=writeClientPolicies(prefs);prefs.end();return saved;
+        bool saved=writeClientPolicies(prefs);
+        if (saved && prefs.isKey("auth_clients")) prefs.remove("auth_clients");
+        prefs.end();return saved;
     }
 
-    bool trySaveConfigToPreferences()
-    {
+    SaveResult saveConfiguration(const Nostr::RelayPool& next, const String& privateKey) {
+        if (!next.count() || devicePublicKeyHex.length() != 64) return SaveResult::StorageError;
+        const bool replace = !privateKey.isEmpty();
+        std::unique_ptr<CryptoWorker::Keys> keys;
+        if (replace) {
+            keys.reset(new (std::nothrow) CryptoWorker::Keys);
+            if (!keys || !keys->device.load(devicePrivateKeyHex.c_str())) return SaveResult::StorageError;
+            if (privateKey.length() != 64 || !keys->user.load(privateKey.c_str())) return SaveResult::InvalidKey;
+        } else if (userPublicKeyHex.isEmpty()) return SaveResult::InvalidKey;
+
+        // Save the ordered list in one NVS value. Relay-only edits leave the
+        // user key and client permissions untouched.
         Preferences prefs;
-        if (!prefs.begin(signerNamespace, false))
-        { // Read-write
-            Serial.println("RemoteSigner::trySaveConfigToPreferences() - Failed to open preferences");
-            return false;
+        if (!prefs.begin(signerNamespace, false)) return SaveResult::StorageError;
+        const auto encoded = Relay::json(next);
+        bool saved = !encoded.empty() && prefs.putString("relay_urls", encoded.c_str()) == encoded.size();
+        if (saved && replace && prefs.putString("usr_priv_key", privateKey) != privateKey.length()) {
+            prefs.putString("relay_urls", Relay::json(relays).c_str());
+            saved = false;
         }
-
-        bool success = true;
-
-        // Try to save each setting
-        if (prefs.putString("relay_url", relayUrl) == 0)
-        {
-            Serial.println("RemoteSigner::trySaveConfigToPreferences() - Failed to save relay_url");
-            success = false;
-        }
-
-        if (prefs.putString("usr_priv_key", userPrivateKeyHex) == 0)
-        {
-            Serial.println("RemoteSigner::trySaveConfigToPreferences() - Failed to save usr_priv_key");
-            success = false;
-        }
-
-        if (prefs.putString("user_public_key", userPublicKeyHex) == 0)
-        {
-            Serial.println("RemoteSigner::trySaveConfigToPreferences() - Failed to save user_public_key");
-            success = false;
-        }
-
-        if(!writeClientPolicies(prefs))success=false;
-        if(success)prefs.remove("auth_clients");
-
         prefs.end();
-
-        if (success)
-        {
-            Serial.println("RemoteSigner::trySaveConfigToPreferences() - Configuration saved successfully");
-        }
-
-        return success;
+        if (!saved) return SaveResult::StorageError;
+        const bool resume = RelayWorker::wanted();
+        if (resume) disconnect();
+        if (replace) activateKeys(std::move(keys), privateKey, devicePrivateKeyHex);
+        relays = next;
+        if (resume) connectToRelay();
+        return SaveResult::Saved;
     }
 
     void clearAllAuthorizedClients()
     {
-        CryptoWorker::invalidate();
-        ++identityGeneration;
-        RelayWorker::invalidate();
         clients = ClientPolicies{};
         invalidatePermissions();
-        saveConfigToPreferences();
+        if (!persistClientPolicies()) UI::showErrorToast("Could not save client settings");
         Serial.println("RemoteSigner::clearAllAuthorizedClients() - All authorized clients cleared");
     }
 
@@ -645,7 +636,7 @@ namespace RemoteSigner
 #ifdef SIGNER_HARDWARE_TEST
         if(forcedOutageUntil && int32_t(forcedOutageUntil-millis())>0)available=false;
 #endif
-        RelayWorker::setAvailable(available);
+        RelayWorker::setAvailable(available && getUnixTimestamp() != 0);
         if (online && !timeSyncStarted) {
             configTime(0, 0, "pool.ntp.org"); sntp_set_sync_interval(60000); timeSyncStarted = true;
         }
@@ -653,6 +644,7 @@ namespace RemoteSigner
         uint32_t generation = RelayWorker::generation();
         if (generation != lastGeneration) {
             CryptoWorker::invalidate();lastGeneration=generation;
+            requestLegacy = false;
             waiting.clear();waitingBytes=0;++approvalToken;
             if(approval)UI::dismissConfirmationDialog();approval.reset();
         }
@@ -670,6 +662,7 @@ namespace RemoteSigner
             if (!job->success) UI::showErrorToast("Crypto operation failed; retry request");
             else if (job->operation == CryptoWorker::Operation::DecryptRequest) {
                 requestGeneration = job->generation;
+                requestLegacy = job->legacy;
                 handleDecryptedRequest(job->peer, job->output);
                 requestGeneration = 0;
             }
@@ -704,7 +697,8 @@ namespace RemoteSigner
         }
         if(!cryptoOutstanding && !approval && !waiting.empty() && RelayWorker::ready()) {
             auto request=std::move(waiting.front());waiting.pop_front();waitingBytes-=request->data.length();
-            if(request->generation==RelayWorker::generation() && uint32_t(millis()-request->received)<120000) {
+            if(request->generation==RelayWorker::generation() && uint32_t(millis()-request->received)<120000 &&
+               Relay::fresh(request->createdAt, getUnixTimestamp())) {
                 requestGeneration=request->generation;
                 handleSigningRequestEvent(request->peer,request->data);requestGeneration=0;
             } else {
@@ -714,9 +708,13 @@ namespace RemoteSigner
         }
         if (RelayWorker::droppedEvents()) UI::showErrorToast("Relay queue full; retry request");
         static bool lastConnected = false, lastWanted = false;
+        static unsigned lastCount = 0;
+        const unsigned count = RelayWorker::connectedCount();
         bool connected = isConnected();
         bool wanted = RelayWorker::wanted();
-        if (connected != lastConnected || wanted != lastWanted) displayConnectionStatus(connected);
+        if (connected != lastConnected || wanted != lastWanted || count != lastCount)
+            displayConnectionStatus(connected);
+        lastCount = count;
         lastWanted = wanted;
         if (connected != lastConnected) {
             lastConnected = connected;
@@ -728,7 +726,7 @@ namespace RemoteSigner
     void hardwareTestCommand(char c) {
         Display::resetBacklightTimeout();Display::turnOnBacklight();
         String peer;
-        if(c=='p'||c=='m'||c=='r'||c=='n'||c=='Q'||c=='b'||c=='G') {uint8_t raw[32]={};raw[31]=3;peer=PrivateKey(raw).publicKey().x();}
+        if(c=='p'||c=='m'||c=='r'||c=='n'||c=='Q'||c=='b'||c=='G') peer = testClient();
         if(c=='w') {
             char ssid[33]={},password[65]={};Serial.setTimeout(1000);
             size_t names=Serial.readBytesUntil('\n',ssid,32);
@@ -738,7 +736,7 @@ namespace RemoteSigner
                 wifi.putString("ssid",ssid);wifi.putString("password",password);wifi.end();
                 WiFiManager::startConnection(ssid,password);
             }
-            nostr::crypto::wipe(password,sizeof(password));
+            mbedtls_platform_zeroize(password,sizeof(password));
             Serial.println("TEST,wifi-provision-requested");
         }
         if(c=='R')ESP.restart();
@@ -759,7 +757,7 @@ namespace RemoteSigner
         if(c=='P')UI::keypadScreenForTest();
         if(c=='a')UI::respondConfirmationForTest(true);
         if(c=='d')UI::respondConfirmationForTest(false);
-        if(c=='k'||c=='j') {uint8_t key[32]={};key[31]=c=='k'?4:1;setUserPrivateKey(toHex(key,32));}
+        if(c=='k'||c=='j') setUserPrivateKey(testSecret(c=='k'?'4':'1'));
         if(c=='p')setClientPolicy(peer,true,"1");
         if(c=='m')setClientPolicy(peer,false,"");
         if(c=='r')revokeClient(peer);
@@ -807,11 +805,13 @@ namespace RemoteSigner
         if (status_label && lv_obj_is_valid(status_label))
         {
             const char* statusText;
+            char counts[24];
             uint32_t statusColor;
 
             if (connected)
             {
-                statusText = "Relay: Connected";
+                snprintf(counts, sizeof(counts), "Relays: %u/%u", RelayWorker::connectedCount(), relays.count());
+                statusText = counts;
                 statusColor = 0x00FF00; // Green
             }
             else if (RelayWorker::wanted())
@@ -830,17 +830,18 @@ namespace RemoteSigner
     }
 
     // Getters
-    String getRelayUrl() { return relayUrl; }
-    void setRelayUrl(const String &url) {
-        if (relayUrl == url) return;
-        bool resume = RelayWorker::wanted();
-        disconnect();
-        relayUrl = url;
-        if (resume) connectToRelay();
+    const Nostr::RelayPool& getRelays() { return relays; }
+    String relayDisplayText() {
+        String text;
+        for (unsigned i = 0; i < relays.count(); ++i) {
+            if (i) text += '\n';
+            text += relays.url(i);
+        }
+        return text;
     }
     // Legacy compatibility functions (map to user keypair)
     String getPrivateKey() { return userPrivateKeyHex; }
-    void setPrivateKey(const String &privKeyHex) { setUserPrivateKey(privKeyHex); }
+    bool setPrivateKey(const String &privKeyHex) { return setUserPrivateKey(privKeyHex); }
     String getPublicKey() { return userPublicKeyHex; }
     void setStatusLabel(lv_obj_t *label)
     {
@@ -849,67 +850,10 @@ namespace RemoteSigner
         displayConnectionStatus(isConnected());
     }
 
-    // New keypair management functions
-    void generateDeviceKeypair()
-    {
-        CryptoWorker::invalidate();
-        ++identityGeneration;
-        RelayWorker::invalidate();
-        // Generate random 32-byte private key
-        devicePrivateKeyHex = "";
-        for (int i = 0; i < 64; i++)
-        {
-            devicePrivateKeyHex += "0123456789abcdef"[esp_random() % 16];
-        }
-
-        // Derive public key from private key
-        try
-        {
-            int byteSize = 32;
-            byte privateKeyBytes[byteSize];
-            fromHex(devicePrivateKeyHex, privateKeyBytes, byteSize);
-            PrivateKey privKey(privateKeyBytes);
-            PublicKey pub = privKey.publicKey();
-            devicePublicKeyHex = pub.toString();
-            // remove leading 2 bytes from public key
-            devicePublicKeyHex = devicePublicKeyHex.substring(2);
-            Serial.println("RemoteSigner::generateDeviceKeypair() - Generated device keypair");
-            Serial.println("Device public key: " + devicePublicKeyHex);
-        }
-        catch (...)
-        {
-            Serial.println("RemoteSigner: ERROR - Failed to generate device keypair");
-        }
-    }
-
-    // Updated getter/setter functions
     String getUserPrivateKey() { return userPrivateKeyHex; }
-    void setUserPrivateKey(const String &privKeyHex)
-    {
-        CryptoWorker::invalidate();
-        ++identityGeneration;
-        RelayWorker::invalidate();
-        userPrivateKeyHex = privKeyHex;
-        // Derive public key automatically
-        if (privKeyHex.length() == 64)
-        {
-            try
-            {
-                int byteSize = 32;
-                byte privateKeyBytes[byteSize];
-                fromHex(privKeyHex, privateKeyBytes, byteSize);
-                PrivateKey privKey(privateKeyBytes);
-                PublicKey pub = privKey.publicKey();
-                userPublicKeyHex = pub.toString();
-                // remove leading 2 bytes from public key
-                userPublicKeyHex = userPublicKeyHex.substring(2);
-                Serial.println("RemoteSigner: Derived user public key: " + userPublicKeyHex);
-            }
-            catch (...)
-            {
-                Serial.println("RemoteSigner: ERROR - Failed to derive user public key");
-            }
-        }
+    bool setUserPrivateKey(const String &privKeyHex) {
+        return privKeyHex.length() == 64 && devicePublicKeyHex.length() == 64 &&
+               installKeys(privKeyHex, devicePrivateKeyHex);
     }
     String getUserPublicKey() { return userPublicKeyHex; }
     String getDevicePublicKey() { return devicePublicKeyHex; }

@@ -1,4 +1,5 @@
 #include "settings_view.h"
+#include "access_point_view.h"
 #include "settings_form_view.h"
 #include "clients_list_view.h"
 #include "client_detail_view.h"
@@ -122,11 +123,14 @@ int main(int argc, char** argv) {
     }
     Preferences::failOpen = Preferences::failWrite = false;
     lv_obj_clean(lv_scr_act());
+    assert(AccessPointView::joinCode("Remote-Signer-Portal", "ABCDEFGH23456789") ==
+           "WIFI:T:WPA;S:Remote-Signer-Portal;P:ABCDEFGH23456789;;");
+    assert(AccessPointView::joinCode(R"(A;B\C)", R"(a,b:c"d;e\f)") ==
+           R"(WIFI:T:WPA;S:A\;B\\C;P:a\,b\:c\"d\;e\\f;;)");
     for (bool portrait : {false, true}) {
         size(portrait ? 320 : 480, portrait ? 480 : 320);
         for (bool ap : {false, true}) {
-            auto menu = SettingsView::menu("A-very-long-WiFi-network-name-12345",
-                ap ? "AP Active\nSSID: NostrSigner\nPassword: example-password\nIP: 192.168.4.1" : nullptr,
+            auto menu = SettingsView::menu("A-very-long-WiFi-network-name-12345", ap,
                 click, click, click, click, click, click, click, click);
             lv_obj_update_layout(menu.page.root);
             textFits(menu.page.root);
@@ -139,6 +143,36 @@ int main(int argc, char** argv) {
             lv_obj_get_coords(header, &after);
             assert(before.y1 == after.y1 && after.y2 == 55);
             render(dir, (name + "-scrolled").c_str());
+            lv_obj_clean(lv_scr_act());
+        }
+        for (const auto& password : {std::string("ABCDEFGH23456789"), std::string(R"(a,b:c"d;e\f)"),
+                                     std::string(63, 'W'), std::string(63, ';')}) {
+            auto ap = AccessPointView::page("Remote-Signer-Portal", password.c_str(), "192.168.4.1", click, click);
+            lv_obj_update_layout(ap.root);
+            textFits(ap.root);
+            auto* frame = lv_obj_get_child(ap.body, portrait ? 1 : 0);
+            auto* qr = lv_obj_get_child(frame, 0);
+            assert(lv_obj_check_type(qr, &lv_qrcode_class));
+            inside(frame, ap.body);
+            inside(qr, frame);
+            assert(lv_obj_get_width(frame) - lv_obj_get_width(qr) >= 40);
+            auto* info = lv_obj_get_child(ap.body, portrait ? 2 : 1);
+            auto* prompt = lv_obj_get_child(portrait ? ap.body : info, 0);
+            inside(prompt, ap.body);
+            inside(info, ap.body);
+            inside(lv_obj_get_child(info, -1), ap.body);
+            assert(lv_obj_get_scroll_bottom(ap.body) <= 0);
+            assert(lv_obj_get_scroll_bottom(info) <= 0);
+            auto* footer = lv_obj_get_child(ap.root, 2);
+            inside(footer, ap.root);
+            auto suffix = password.front() == 'A' ? "" : password.front() == 'W' ? "-long" :
+                          password.front() == ';' ? "-escaped" : "-special";
+            render(dir, (std::string("ap-qr-") + (portrait ? "portrait" : "landscape") + suffix).c_str());
+            int before = actions;
+            lv_event_send(lv_obj_get_child(lv_obj_get_child(ap.root, 0), 0), LV_EVENT_CLICKED, nullptr);
+            assert(actions == before + 1);
+            lv_event_send(lv_obj_get_child(footer, 0), LV_EVENT_CLICKED, nullptr);
+            assert(actions == before + 2);
             lv_obj_clean(lv_scr_act());
         }
         const int beforeEditor = actions;
@@ -260,7 +294,7 @@ int main(int argc, char** argv) {
         assert(lv_obj_get_y(lv_obj_get_child(info.root, 0)) == 0);
         lv_obj_clean(lv_scr_act());
         // A pressed row must not have a separate opaque rectangle behind its words.
-        auto menu = SettingsView::menu("Connected", nullptr, click, click, click, click, click, click, click, click);
+        auto menu = SettingsView::menu("Connected", false, click, click, click, click, click, click, click, click);
         auto* item = lv_obj_get_child(menu.page.body, 0);
         auto* words = lv_obj_get_child(item, 0);
         assert(lv_obj_get_style_bg_opa(words, LV_PART_MAIN) == LV_OPA_TRANSP);
@@ -271,6 +305,23 @@ int main(int argc, char** argv) {
     for (bool portrait : {false, true}) {
         size(portrait ? 320 : 480, portrait ? 480 : 320);
         const std::string orientation = portrait ? "portrait" : "landscape";
+        lv_obj_t *first, *confirm;
+        auto setup = SettingsFormView::initialPin(first, confirm, click);
+        lv_obj_update_layout(setup.page.root);
+        inside(first, setup.page.body);
+        inside(confirm, setup.page.body);
+        assert(lv_obj_has_flag(lv_obj_get_child(lv_obj_get_child(setup.page.root, 0), 0), LV_OBJ_FLAG_HIDDEN));
+        assert(lv_obj_get_child_cnt(lv_obj_get_parent(setup.submit)) == 1);
+        assert(lv_textarea_get_password_mode(first) && lv_textarea_get_password_mode(confirm));
+        textFits(setup.page.root);
+        render(dir, ("create-pin-" + orientation).c_str());
+        lv_event_send(first, LV_EVENT_CLICKED, nullptr);
+        lv_event_send(setup.keyboard, LV_EVENT_READY, nullptr);
+        assert(lv_keyboard_get_textarea(setup.keyboard) == confirm);
+        inside(confirm, setup.page.body);
+        lv_event_send(setup.keyboard, LV_EVENT_CANCEL, nullptr);
+        assert(lv_obj_is_valid(setup.page.root) && lv_obj_has_flag(setup.keyboard, LV_OBJ_FLAG_HIDDEN));
+        lv_obj_clean(lv_scr_act());
         auto change = SettingsFormView::form("Change PIN", "Save", true, click, click);
         lv_obj_t* fields[] = {
             SettingsFormView::field(change, "Current PIN", true, 0, true),
@@ -319,14 +370,47 @@ int main(int argc, char** argv) {
         lv_obj_del(gate.page.root);
         assert(lv_obj_get_child_cnt(lv_scr_act()) == 0); // No orphan keypad after closing a gate.
         auto wifi = SettingsFormView::form("Connect to WiFi", "Connect", false, click, click);
-        auto* name = SettingsView::label(wifi.page.body, "A-very-long-WiFi-network-name-12345", true);
-        lv_obj_set_width(name, lv_pct(100));
-        lv_label_set_long_mode(name, LV_LABEL_LONG_WRAP);
-        auto* password = SettingsFormView::field(wifi, "WiFi password", false, 64);
+        auto entry = SettingsFormView::wifiPassword(wifi, "A-very-long-WiFi-network-name-12345");
+        auto* password = entry.field;
         SettingsFormView::focus(wifi.keyboard, password);
         lv_obj_update_layout(wifi.page.root);
         inside(password, wifi.page.body);
+        inside(entry.show, portrait ? wifi.page.body : lv_obj_get_parent(wifi.submit));
+        lv_area_t fieldArea, checkboxArea, keyboardArea;
+        lv_obj_get_coords(password, &fieldArea);
+        lv_obj_get_coords(entry.show, &checkboxArea);
+        lv_obj_get_coords(wifi.keyboard, &keyboardArea);
+        assert(fieldArea.y2 < checkboxArea.y1 && checkboxArea.y2 < keyboardArea.y1);
+        assert(std::string(lv_checkbox_get_text(entry.show)) == "Show password");
+        assert(lv_textarea_get_password_mode(password) && !lv_obj_has_state(entry.show, LV_STATE_CHECKED));
+        const std::string sample = "Test 55 #example";
+        lv_textarea_set_text(password, sample.c_str());
+        lv_textarea_set_cursor_pos(password, 4);
+        auto displayed = [&]() { return std::string(lv_label_get_text(lv_textarea_get_label(password))); };
+        auto toggle = [&](bool show) {
+            lv_event_send(entry.show, LV_EVENT_PRESSED, nullptr);
+            lv_event_send(entry.show, LV_EVENT_RELEASED, nullptr);
+            assert(lv_obj_has_state(entry.show, LV_STATE_CHECKED) == show);
+            assert(lv_textarea_get_password_mode(password) != show);
+            assert((displayed() == sample) == show);
+            assert(sample == lv_textarea_get_text(password));
+            assert(lv_textarea_get_cursor_pos(password) == 4);
+        };
+        assert(displayed() != sample);
         render(dir, ("wifi-password-" + orientation).c_str());
+        toggle(true);
+        assert(!lv_obj_has_flag(wifi.keyboard, LV_OBJ_FLAG_HIDDEN));
+        render(dir, ("wifi-password-" + orientation + "-visible").c_str());
+        toggle(false);
+        toggle(true);
+        lv_event_send(wifi.keyboard, LV_EVENT_READY, nullptr);
+        assert(lv_textarea_get_password_mode(password) && !lv_obj_has_state(entry.show, LV_STATE_CHECKED));
+        assert(sample == lv_textarea_get_text(password));
+        lv_event_send(password, LV_EVENT_CLICKED, nullptr);
+        toggle(true);
+        lv_event_send(wifi.submit, LV_EVENT_CLICKED, nullptr);
+        assert(lv_textarea_get_password_mode(password) && !lv_obj_has_state(entry.show, LV_STATE_CHECKED));
+        assert(sample == lv_textarea_get_text(password));
         lv_event_send(wifi.keyboard, LV_EVENT_CANCEL, nullptr);
         assert(lv_obj_has_flag(wifi.keyboard, LV_OBJ_FLAG_HIDDEN));
         lv_obj_clear_flag(wifi.status, LV_OBJ_FLAG_HIDDEN);
@@ -376,7 +460,7 @@ int main(int argc, char** argv) {
         render(dir, ("clients-empty-" + orientation).c_str());
         lv_obj_clean(lv_scr_act());
         // PIN overlays must coexist with the settings menu within the device's 32 KB LVGL pool.
-        auto menu = SettingsView::menu("AP Mode Active", "AP Active\nSSID: Remote-Signer-Portal\nPassword: example-password\nIP: 192.168.4.1",
+        auto menu = SettingsView::menu("AP Mode Active", true,
             click, click, click, click, click, click, click, click);
         auto auth = SettingsFormView::form("Enter PIN", "Continue", true, click, click);
         auto* authField = SettingsFormView::field(auth, "Enter PIN", true);

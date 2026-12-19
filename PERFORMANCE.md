@@ -6,10 +6,11 @@ It adds once-per-contact PIN digit handling, a pairing-time **Approve all events
 choice, and **Always approve** for a particular client's event kind, with
 separate persisted per-kind policy and a settings reset control.
 
-This document retains earlier implementation and hardware reports. See the
-[30 October signing/client-permission update](#signing-nip-44-and-client-permissions--30-october-2026)
-for the current backend, measurements and final board state; earlier statements
-about backend choice or an interrupted upload describe historical revisions.
+These measurements predate the Arduino Nostr v2 migration. The
+[30 October update](#signing-nip-44-and-client-permissions--30-october-2026)
+describes the last measured signing backend. See the [current worker design](ARCHITECTURE.md#connectivity-modules)
+for the v2 client, receive buffers and delivery tracking. New measurements on
+the Guition board are needed to compare latency and stack margins.
 
 The signer now reuses ECDH shared secrets for both NIP-44 and NIP-04. NIP-04
 uses the installed ESP32 mbedTLS AES implementation. Schnorr still uses the same

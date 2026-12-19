@@ -1,194 +1,228 @@
 #include "relay_worker.h"
-#include "relay_socket.h"
+#include "signer_relays.h"
 #include "worker_session.h"
-#include "relay_protocol.h"
-#include "bounded_json.h"
 #include <atomic>
 #include <memory>
+#include <time.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/queue.h>
+
 namespace RelayWorker {
-struct Config { String url, publicKey; uint32_t revision = 0; };
-struct Outgoing { String wire; Relay::Completion completion; uint32_t generation; };
+struct Config { Nostr::RelayPool relays; String publicKey; uint32_t revision = 0; };
+struct Outgoing { Nostr::Text event; Relay::Completion completion; uint32_t generation; };
 static std::atomic<Config*> nextConfig{nullptr};
 static WorkerSession session;
-static std::atomic<bool> dropped{false};
-static std::atomic<unsigned> pendingCount{0};
+static std::atomic<bool> dropped{false}, publishing{false};
+static std::atomic<unsigned> online{0};
 static QueueHandle_t incoming = nullptr, outgoing = nullptr;
-// Everything below is owned exclusively by the relay task.
-static RelaySocket socket;
-static Relay::Connection connection;
-static Relay::Deliveries deliveries;
-static Relay::Fragments fragments;
-static DynamicJsonDocument doc(0);
-static const char* failure = nullptr;
-static bool closing = false;
-static Config* config = nullptr;
+
+// Only this task calls the client. It never borrows either signing key.
+static Nostr::Client client;
+static std::unique_ptr<Config> config;
+static Relay::RequestHistory history;
+static bool started = false, restart = false;
+static uint32_t publishGeneration = 0, pollGeneration = 0;
+static Relay::Completion completion = Relay::Completion::Response;
+static Relay::Receipts receipts;
+static bool subscriptionClosed[Relay::MAX_RELAYS]{};
+
 static void emit(Event* event) {
-    if (!event) { dropped = true; return; }
-    if (xQueueSend(incoming, &event, 0) != pdTRUE) {
-        delete event; dropped = true;
-        // Overload must invalidate the subscription, never silently consume requests.
-        failure="Relay request queue full; reconnect and retry";
+    if (!event || xQueueSend(incoming, &event, 0) != pdTRUE) {
+        delete event;
+        dropped = true;
         session.closed();
+        restart = true;
     }
 }
-static void error(const char* text, Relay::Completion completion = Relay::Completion::Response) {
+
+static void error(const char* text, Relay::Completion kind = Relay::Completion::Response) {
     auto* event = new (std::nothrow) Event;
-    if (event) { event->data = text; event->completion = completion; }
+    if (event) { event->data = text; event->completion = kind; }
     emit(event);
 }
-static void close() {
-    session.closed();
-    closing = true; socket.closeTransport(); closing = false;
-    fragments.reset();
-    bool signedPending = false;
-    for (const auto& entry : deliveries.entries)
-        signedPending |= entry.id[0] && entry.completion == Relay::Completion::SignedEvent;
-    if (deliveries.clear()) error("Response delivery unknown; connection lost",
-        signedPending ? Relay::Completion::SignedEvent : Relay::Completion::Response);
-    pendingCount = 0;
-    failure = nullptr;
-}
-static void message(const uint8_t* data, size_t length) {
-    if (failure || !session.available() || !session.wanted()) return;
-    const uint32_t frameGeneration = session.generation();
-    if (nostr::json::parse(doc, reinterpret_cast<const char*>(data), length,
-            nostr::json::MAX_ENVELOPE_BYTES, nostr::json::MAX_ENVELOPE_CAPACITY)) return;
-    if (Relay::acknowledgement(doc)) {
-        int slot = deliveries.find(doc[1]);
-        if (slot < 0) return;
-        auto* event = new (std::nothrow) Event;
-        if (event) {
-            event->type = Event::Ack; event->generation = frameGeneration;
-            event->accepted = doc[2]; event->completion = deliveries.entries[slot].completion;
-        }
-        deliveries.remove(slot); pendingCount.fetch_sub(1); emit(event); return;
-    }
-    if (!doc.is<JsonArray>() || !doc[0].is<const char*>()) return;
-    if (doc[0].as<JsonString>().size() == 6 && strcmp(doc[0], "CLOSED") == 0 &&
-        doc.size() == 3 && doc[1].is<const char*>() && doc[1].as<JsonString>().size() == 6 && strcmp(doc[1], "signer") == 0) {
-        failure = "Relay closed signer subscription"; return;
-    }
-    if (!nostr::json::isSigningEnvelope(doc) || doc[1].as<JsonString>().size() != 6 || strcmp(doc[1], "signer") != 0) return;
+
+static void onRequest(const Nostr::Event& request, const char*) {
+    if (restart || pollGeneration != session.generation() || !session.permits(config->revision) ||
+        !history.accept(request, config->publicKey.c_str(), time(nullptr))) return;
+    // All strings in a v2 callback are borrowed until it returns.
     auto* event = new (std::nothrow) Event;
     if (event) {
-        event->type = Event::Request; event->generation = frameGeneration;
-#ifdef SIGNER_HARDWARE_TEST
-        Serial.println("TEST,relay_request");
-#endif
-        event->received=millis();
-        // Preserve all signed fields for authentication on the crypto task.
-        serializeJson(doc[2],event->data);
+        event->type = Event::Request;
+        event->generation = pollGeneration;
+        event->received = millis();
+        event->createdAt = request.createdAt;
+        event->peer = request.pubkey;
+        event->data = request.content;
+        if (event->peer.length() != 64 || event->data.length() != strlen(request.content)) {
+            delete event;
+            event = nullptr;
+        }
     }
+#ifdef SIGNER_HARDWARE_TEST
+    Serial.println("TEST,relay_request");
+#endif
     emit(event);
 }
-static void socketEvent(WStype_t type, uint8_t* data, size_t length) {
-    if (closing || !config || !session.permits(config->revision)) return;
-    switch (type) {
-    case WStype_CONNECTED: {
-        connection.connected(millis()); session.connected(config->revision);
-        String subscription = "[\"REQ\",\"signer\",{\"kinds\":[24133],\"#p\":[\"" + config->publicKey + "\"],\"limit\":0}]";
-        if (!socket.sendTXT(subscription)) failure = "Subscription send failed";
-        break;
+
+static void onDelivery(const char*, const char*, Nostr::Delivery result, const char*, Nostr::Copy) {
+    receipts.record(result, millis());
+    if (client.stats().pendingResults) return;
+    if (publishGeneration != session.generation()) {
+        publishing = false;
+        return;
     }
-    case WStype_DISCONNECTED: case WStype_ERROR: failure = "Relay connection lost"; session.closed(); break;
-    case WStype_TEXT:
-        if (fragments.active) failure = "Overlapping relay messages";
-        else message(data, length);
+    result = receipts.result;
+    if (result == Nostr::Delivery::DeliveryUnknown) {
+        error("Response delivery unknown", completion);
+    } else if (result == Nostr::Delivery::NotSent) {
+        error("Response not sent", completion);
+    } else {
+        auto* event = new (std::nothrow) Event;
+        if (event) {
+            event->type = Event::Ack;
+            event->generation = publishGeneration;
+            event->completion = completion;
+            event->accepted = result == Nostr::Delivery::Accepted;
+        }
+        emit(event);
+    }
+    publishing = false;
+}
+
+static void onError(Nostr::Error code, const char* relay) {
+    switch (code) {
+    case Nostr::Error::Disconnected:
+    case Nostr::Error::Closed:
+        // CLOSED leaves a live socket without a subscription. Disconnected
+        // sockets will be resubscribed by v2. Keep other relays operational.
+        for (unsigned i = 0; relay && i < config->relays.count(); ++i)
+            if (!strcmp(config->relays.url(i), relay))
+                subscriptionClosed[i] = code == Nostr::Error::Closed;
         break;
-    case WStype_FRAGMENT_TEXT_START:
-        if (!fragments.start(millis()) || !fragments.append(data, length, millis())) failure = "Invalid relay fragment";
+    case Nostr::Error::Oversize:
+    case Nostr::Error::PoolFull:
+    case Nostr::Error::Allocation:
+        error("Relay message exceeds available memory");
         break;
-    case WStype_FRAGMENT: case WStype_FRAGMENT_FIN:
-        if (!fragments.append(data, length, millis())) failure = "Invalid relay fragment";
-        else if (type == WStype_FRAGMENT_FIN) { message(fragments.data(), fragments.size); fragments.reset(); }
-        break;
-    case WStype_BIN: case WStype_FRAGMENT_BIN_START: failure = "Unsupported binary relay message"; break;
-    case WStype_PONG:
-        if (length == 4) { uint32_t token; memcpy(&token, data, 4); connection.pong(token); }
-        break;
-    default: break;
+    default:
+        break; // No raw relay payloads or remote error strings on the display.
     }
 }
+
+static void close() {
+    if (session.connected()) session.closed();
+    if (started) {
+        client.cancel();
+        client.end();
+        started = false;
+    }
+    online = 0;
+    memset(subscriptionClosed, 0, sizeof(subscriptionClosed));
+    restart = false;
+}
+
+static bool begin() {
+    Nostr::Config settings(Nostr::Profile::Psram);
+    settings.maxMessage = Relay::MAX_MESSAGE;
+    settings.timeoutMs = 30000;
+    if (!client.begin(config->relays, settings)) return false;
+    client.onError(onError);
+    client.onDelivery(onDelivery);
+    if (!client.subscribe(Relay::requests(config->publicKey.c_str()), onRequest)) {
+        client.end();
+        return false;
+    }
+    return true;
+}
+
 static void run(void*) {
-    uint32_t observedAvailability = 0;
+    uint32_t observedAvailability = 0, retryAt = 0;
     for (;;) {
         if (Config* update = nextConfig.exchange(nullptr)) {
-            close(); delete config; config = update;
-            connection.stop(); if (session.wanted()) connection.request(millis());
+            close();
+            config.reset(update);
+            retryAt = millis();
         }
-        // Remember even outages that begin and end while TLS/poll is blocked.
-        uint32_t availability = session.availabilityRevision();
+        // Also catch an outage that began and ended during a TLS call.
+        const uint32_t availability = session.availabilityRevision();
         if (availability != observedAvailability) {
             observedAvailability = availability;
-            if (connection.phase == Relay::Connection::Connecting || connection.phase == Relay::Connection::Connected) {
-                close(); connection.failed(millis());
+            close();
+            retryAt = millis();
+        }
+        if (!config || !session.permits(config->revision)) {
+            close();
+        } else {
+            if (!started && int32_t(millis() - retryAt) >= 0) {
+                started = begin();
+                if (!started) {
+                    error("Cannot start relay. Check URL and memory.");
+                    retryAt = millis() + 5000;
+                }
+            }
+            if (started) {
+                pollGeneration = session.generation();
+                if (client.stats().pendingResults && publishGeneration != pollGeneration)
+                    client.cancel();
+                client.loop();
+                if (receipts.cancelPending(client.stats(), millis())) client.cancel();
+                unsigned blocked = 0;
+                for (bool closed : subscriptionClosed) if (closed) ++blocked;
+                const unsigned sockets = client.stats().connected;
+                online = sockets > blocked ? sockets - blocked : 0;
+                if (blocked == config->relays.count()) {
+                    restart = true;
+                    error("Relays closed signer subscription");
+                }
+                if (restart) {
+                    close();
+                    retryAt = millis() + 5000;
+                } else if (online && availability == session.availabilityRevision()) {
+                    session.connected(config->revision);
+                } else if (session.connected()) {
+                    session.closed();
+                }
             }
         }
-        if (!session.wanted() || !session.available()) {
-            if (connection.phase == Relay::Connection::Connecting || connection.phase == Relay::Connection::Connected) {
-                close(); connection.failed(millis());
-            }
-            if (!session.wanted()) connection.stop();
-        } else if (config) {
-            uint32_t now = millis();
-            if (connection.due(now)) {
-                close();
-                String host = config->url; host.replace("wss://", ""); host.replace("ws://", "");
-                socket.beginSSL(host.c_str(), 443, "/"); socket.onEvent(socketEvent);
-                connection.begin(now); socket.attempt();
-            } else if (connection.phase == Relay::Connection::Connecting || connection.phase == Relay::Connection::Connected) socket.poll();
-            now = millis();
-            if (connection.connectExpired(now)) failure = "Relay connection deadline exceeded";
-            if (connection.pongExpired(now)) failure = "Relay pong deadline exceeded";
-            if (fragments.expired(now)) failure = "Relay fragment deadline exceeded";
-            if (!failure && connection.pingDue(now)) {
-                uint32_t token = esp_random(); connection.pingSent(now, token);
-                if (!socket.sendPing(reinterpret_cast<uint8_t*>(&token), 4)) failure = "Relay ping failed";
-            }
-            for (size_t i = 0; i < Relay::Deliveries::CAPACITY; ++i) if (deliveries.expired(i, now)) {
-                auto completion = deliveries.entries[i].completion;
-                deliveries.remove(i); pendingCount.fetch_sub(1);
-                error("Response delivery unknown; no relay acknowledgement", completion);
-            }
-            if (failure) { error(failure); close(); connection.failed(millis()); }
-        }
+
         Outgoing* raw = nullptr;
         if (xQueueReceive(outgoing, &raw, 0) == pdTRUE) {
             std::unique_ptr<Outgoing> item(raw);
-            if (item->generation == session.generation() && connected()) {
-                char id[65];
-                int slot = Relay::outgoingId(item->wire.c_str(), item->wire.length(), id)
-                    ? deliveries.add(id, millis(), item->completion) : -1;
-                if (slot < 0) error("Response not sent; relay busy", item->completion);
-                else {
-                    pendingCount.fetch_add(1);
-                    if (!socket.sendTXT(item->wire)) {
-                        deliveries.remove(slot); pendingCount.fetch_sub(1);
-                        error("Response delivery unknown; send failed", item->completion); failure = "Send failed";
-                    }
-                }
-            } else error("Connection changed; response cancelled", item->completion);
+            publishGeneration = item->generation;
+            completion = item->completion;
+            receipts.begin(millis());
+            if (!connected() || publishGeneration != session.generation() ||
+                !client.publish(item->event.c_str())) {
+                error("Response not sent. Retry request.", completion);
+                publishing = false;
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
+
 bool init() {
     if (incoming) return true;
-    incoming = xQueueCreate(4, sizeof(Event*)); outgoing = xQueueCreate(2, sizeof(Outgoing*));
-    if (!incoming || !outgoing || xTaskCreatePinnedToCore(run, "signer-relay", 12288, nullptr, 1, nullptr, 0) != pdPASS) {
-        if (incoming) vQueueDelete(incoming); if (outgoing) vQueueDelete(outgoing);
-        incoming = outgoing = nullptr; return false;
+    incoming = xQueueCreate(4, sizeof(Event*));
+    outgoing = xQueueCreate(1, sizeof(Outgoing*));
+    if (!incoming || !outgoing || xTaskCreatePinnedToCore(run, "signer-relay", 16384, nullptr, 1, nullptr, 0) != pdPASS) {
+        if (incoming) vQueueDelete(incoming);
+        if (outgoing) vQueueDelete(outgoing);
+        incoming = outgoing = nullptr;
+        return false;
     }
     return true;
 }
-void connect(const String& url, const String& publicKey) {
-    if (!incoming || session.wanted()) return;
+void connect(const Nostr::RelayPool& relays, const String& publicKey) {
+    if (!incoming || session.wanted() || !relays.count() || publicKey.length() != 64) return;
     Config* value = new (std::nothrow) Config;
-    if (value) { value->url = url; value->publicKey = publicKey; }
-    if (!value) { dropped = true; return; }
+    if (value) { value->relays = relays; value->publicKey = publicKey; }
+    if (!value || value->publicKey != publicKey) {
+        delete value;
+        dropped = true;
+        return;
+    }
     value->revision = session.request();
     delete nextConfig.exchange(value);
 }
@@ -197,16 +231,27 @@ void setAvailable(bool value) { session.available(value); }
 void invalidate() { session.invalidate(); }
 uint32_t generation() { return session.generation(); }
 bool connected() { return session.connected(); }
+unsigned connectedCount() { return connected() ? online.load() : 0; }
 bool wanted() { return session.wanted(); }
-bool ready() { return connected() && pendingCount < Relay::Deliveries::CAPACITY; }
-bool send(String& wire, Relay::Completion completion, uint32_t generation) {
-    if (!outgoing || !ready() || wire.length() > Relay::MAX_MESSAGE) return false;
+bool ready() { return connected() && !publishing; }
+bool send(Nostr::Text& event, Relay::Completion kind, uint32_t generation) {
+    if (!outgoing || !connected() || generation != session.generation() ||
+        !event || event.size() > Relay::MAX_EVENT || publishing.exchange(true)) return false;
     auto* item = new (std::nothrow) Outgoing;
-    if (!item) return false;
-    item->wire = std::move(wire); item->completion = completion; item->generation = generation;
-    if (xQueueSend(outgoing, &item, 0) == pdTRUE) return true;
-    delete item; return false;
+    if (item) {
+        item->event = std::move(event);
+        item->completion = kind;
+        item->generation = generation;
+        if (xQueueSend(outgoing, &item, 0) == pdTRUE) return true;
+        delete item;
+    }
+    publishing = false;
+    return false;
 }
-Event* take() { Event* event = nullptr; if (incoming) xQueueReceive(incoming, &event, 0); return event; }
+Event* take() {
+    Event* event = nullptr;
+    if (incoming) xQueueReceive(incoming, &event, 0);
+    return event;
+}
 bool droppedEvents() { return dropped.exchange(false); }
 }

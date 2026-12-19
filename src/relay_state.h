@@ -1,123 +1,64 @@
 #pragma once
-#include <stdint.h>
-#include <stddef.h>
-#include <string.h>
-#include <memory>
-#include <new>
+#include <Nostr.h>
 
-// No Arduino dependencies: recovery deadlines are tested with a simulated clock.
 namespace Relay {
-constexpr uint32_t PING_INTERVAL = 5000;
-constexpr uint32_t PONG_TIMEOUT = 15000;
-constexpr uint32_t STABLE_CONNECTION = 60000;
-constexpr uint32_t CONNECT_TIMEOUT = 30000;
-constexpr uint32_t ACK_TIMEOUT = 30000;
-constexpr uint32_t FRAGMENT_TIMEOUT = 30000;
+constexpr uint16_t SIGNER_KIND = 24133;
 constexpr size_t MAX_MESSAGE = 144 * 1024;
-inline bool elapsed(uint32_t now, uint32_t since, uint32_t duration) {
-    return uint32_t(now - since) >= duration;
-}
-class Connection {
-public:
-    enum Phase { Stopped, Waiting, Connecting, Connected };
-    Phase phase = Stopped;
-    uint32_t since = 0, retryDelay = 0, lastPing = 0, token = 0;
-    unsigned failures = 0;
-    bool awaitingPong = false;
-    void request(uint32_t now) {
-        if (phase != Stopped) return;
-        phase = Waiting; since = now; retryDelay = 0; failures = 0;
-    }
-    void stop() { phase = Stopped; awaitingPong = false; }
-    bool due(uint32_t now) const { return phase == Waiting && elapsed(now, since, retryDelay); }
-    void begin(uint32_t now) { phase = Connecting; since = now; }
-    void connected(uint32_t now) {
-        phase = Connected; since = now; lastPing = now; awaitingPong = false;
-    }
-    void failed(uint32_t now) {
-        if (phase == Stopped || phase == Waiting) return;
-        if (phase == Connected && elapsed(now, since, STABLE_CONNECTION)) failures = 0;
-        retryDelay = 5000u << (failures < 5 ? failures : 5);
-        if (failures < 6) ++failures;
-        phase = Waiting; since = now; awaitingPong = false;
-    }
-    bool connectExpired(uint32_t now) const {
-        return phase == Connecting && elapsed(now, since, CONNECT_TIMEOUT);
-    }
-    bool pingDue(uint32_t now) const {
-        return phase == Connected && !awaitingPong && elapsed(now, lastPing, PING_INTERVAL);
-    }
-    void pingSent(uint32_t now, uint32_t value) { lastPing = now; token = value; awaitingPong = true; }
-    void pong(uint32_t value) { if (awaitingPong && value == token) awaitingPong = false; }
-    bool pongExpired(uint32_t now) const {
-        return phase == Connected && awaitingPong && elapsed(now, lastPing, PONG_TIMEOUT);
-    }
-};
-
+constexpr size_t MAX_EVENT = MAX_MESSAGE - 10; // ["EVENT",...] added by Client::publish
 enum class Completion { Response, SignedEvent, Connect };
-struct Pending {
-    char id[65] = {};
-    uint32_t sent = 0;
-    Completion completion = Completion::Response;
-};
-class Deliveries {
-public:
-    static constexpr size_t CAPACITY = 8;
-    Pending entries[CAPACITY];
-    bool full() const { for (const auto& e : entries) if (!e.id[0]) return false; return true; }
-    int find(const char* id) const {
-        for (size_t i = 0; i < CAPACITY; ++i)
-            if (entries[i].id[0] && strcmp(entries[i].id, id) == 0) return int(i);
-        return -1;
+
+// One signed response may produce several callbacks, in any order. Only one
+// result should reach the approval UI, even if another relay rejects the event.
+struct Receipts {
+    Nostr::Delivery result = Nostr::Delivery::NotSent;
+    uint32_t started = 0, acceptedAt = 0;
+    void begin(uint32_t now) {
+        result = Nostr::Delivery::NotSent;
+        started = now;
     }
-    int add(const char* id, uint32_t now, Completion completion) {
-        if (!id || strlen(id) != 64 || find(id) >= 0) return -1;
-        for (size_t i = 0; i < CAPACITY; ++i) if (!entries[i].id[0]) {
-            memcpy(entries[i].id, id, 65); entries[i].sent = now;
-            entries[i].completion = completion; return int(i);
-        }
-        return -1;
+    void record(Nostr::Delivery next, uint32_t now) {
+        using Nostr::Delivery;
+        if (result == Delivery::Accepted) return;
+        if (next == Delivery::Accepted) acceptedAt = now;
+        if (next == Delivery::Accepted || next == Delivery::DeliveryUnknown ||
+            result == Delivery::NotSent) result = next;
     }
-    void remove(size_t i) { entries[i] = Pending{}; }
-    bool expired(size_t i, uint32_t now) const {
-        return entries[i].id[0] && elapsed(now, entries[i].sent, ACK_TIMEOUT);
-    }
-    bool clear() {
-        bool had = false;
-        for (auto& e : entries) { had |= e.id[0] != 0; e = Pending{}; }
-        return had;
+    bool cancelPending(const Nostr::Stats& stats, uint32_t now) const {
+        if (!stats.pendingResults) return false;
+        // Release the sole publish slot after the other writes finish. Bound
+        // the wait for an offline destination even if it never sends an OK.
+        return (result == Nostr::Delivery::Accepted &&
+                (!stats.liveTx || uint32_t(now - acceptedAt) >= 1500)) ||
+               uint32_t(now - started) >= 30000;
     }
 };
 
-class Fragments {
-    std::unique_ptr<uint8_t[]> buffer;
-    size_t capacity = 0;
+inline Nostr::Filter requests(const char* recipient) {
+    Nostr::Filter filter(SIGNER_KIND);
+    filter.tag = 'p';
+    filter.tagValue = recipient;
+    filter.limit = 0; // Never request stored signing commands on (re)connect.
+    return filter;
+}
+
+inline bool fresh(uint64_t timestamp, uint64_t now) {
+    return now >= 1577836800 && timestamp >= now - 300 && timestamp <= now + 60;
+}
+
+// The client verifies the ID, signature and filter before calling us. Keep the
+// signer's longer replay window across reconnects as well as v2's own history.
+class RequestHistory {
+    char ids[32][65] = {};
+    unsigned next = 0;
 public:
-    bool active = false;
-    size_t size = 0;
-    uint32_t started = 0;
-    const uint8_t* data() const { return buffer.get(); }
-    void reset() { buffer.reset(); capacity = size = 0; active = false; }
-    bool expired(uint32_t now) const { return active && elapsed(now, started, FRAGMENT_TIMEOUT); }
-    bool start(uint32_t now) {
-        if (active) { reset(); return false; }
-        active = true; started = now; return true;
-    }
-    bool append(const uint8_t* bytes, size_t count, uint32_t now) {
-        if (!active || expired(now) || count > MAX_MESSAGE - size || (!bytes && count)) {
-            reset(); return false;
-        }
-        size_t needed = size + count;
-        if (needed > capacity) {
-            size_t next = capacity ? capacity : 1024;
-            while (next < needed) next = next > MAX_MESSAGE / 2 ? MAX_MESSAGE : next * 2;
-            std::unique_ptr<uint8_t[]> fresh(new (std::nothrow) uint8_t[next]);
-            if (!fresh) { reset(); return false; }
-            if (size) memcpy(fresh.get(), buffer.get(), size);
-            buffer = std::move(fresh); capacity = next;
-        }
-        if (count) memcpy(buffer.get() + size, bytes, count);
-        size = needed; return true;
+    bool accept(const Nostr::Event& event, const char* recipient, uint64_t now) {
+        if (event.kind != SIGNER_KIND || !event.hasTag("p", recipient) ||
+            !fresh(event.createdAt, now) || !event.content || !*event.content ||
+            !event.id || strlen(event.id) != 64) return false;
+        for (const auto& id : ids) if (!strcmp(id, event.id)) return false;
+        memcpy(ids[next], event.id, 65);
+        next = (next + 1) % 32;
+        return true;
     }
 };
 }

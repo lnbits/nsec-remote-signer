@@ -19,6 +19,7 @@ namespace Settings {
     void loadFromPreferences();
     
     // PIN management UI
+    void showInitialPinSetup();
     void showPinManagementScreen();
     void hidePinManagementScreen();
     void showPinVerificationScreen(bool forClients = false);

@@ -1,10 +1,32 @@
 #include "wifi_recovery.h"
 #include "wifi_credentials.h"
+#include "wifi_scan.h"
 #include "worker_session.h"
-#include "relay_state.h"
 #include <cassert>
 #include <iostream>
 int main() {
+    // An unavailable saved AP keeps Arduino's auto-reconnect busy, blocking scans.
+    WiFi.joining = true;
+    WiFi.result = 6;
+    assert(WiFiManager::scanWithRetry() == 6);
+    assert(WiFi.scans == 2 && WiFi.disconnects == 1 && WiFi.reconnect);
+    assert(WiFiManager::scanMessage(6) == nullptr);
+    assert(WiFiManager::scanWithRetry() == 6);
+    assert(WiFi.scans == 3 && WiFi.disconnects == 1);
+    // Neither an established link nor a station awaiting DHCP should be dropped.
+    for (int status : {WL_CONNECTED, WL_IDLE_STATUS}) {
+        WiFi = TestWiFi{};
+        WiFi.station = status;
+        WiFi.result = WIFI_SCAN_FAILED;
+        assert(WiFiManager::scanWithRetry() == WIFI_SCAN_FAILED);
+        assert(WiFi.scans == 2 && WiFi.disconnects == 0 && WiFi.reconnect);
+    }
+    WiFi = TestWiFi{};
+    WiFi.reconnect = false;
+    assert(WiFiManager::scanWithRetry() == 0);
+    assert(WiFi.scans == 1 && WiFi.disconnects == 0 && !WiFi.reconnect);
+    assert(std::strcmp(WiFiManager::scanMessage(0), WiFiManager::scanMessage(WIFI_SCAN_FAILED)) != 0);
+
     WiFiCredentials credentials;
     credentials.setConnection("saved-network", "saved-password");
     credentials.select("another-network");
@@ -80,17 +102,16 @@ int main() {
     assert(settings.due(5, false, false, false));
 
     WorkerSession session;
-    Relay::Connection relay;
     session.available(true); auto revision = session.request();
-    relay.request(0); relay.begin(0); relay.connected(1); session.connected(revision);
+    session.connected(revision);
     auto observed = session.availabilityRevision();
     session.available(false); session.available(true); // Entire outage during blocked socket call.
     assert(session.wanted() && !session.connected());
     assert(session.availabilityRevision() != observed); // Loss cannot be missed by worker.
-    session.closed(); relay.failed(2);
-    assert(relay.due(5002)); relay.begin(5002); relay.connected(5003); session.connected(revision);
+    session.closed();
+    session.connected(revision); // v2 restored its socket and subscription.
     assert(session.connected()); // Same relay intent recovers without a new UI notification.
     session.stop(); session.available(false); session.available(true); session.connected(revision);
     assert(!session.connected() && !session.wanted()); // Explicit stop still stays stopped.
-    std::cout << "PASS: day-long WiFi recovery, capped retry, settings resume, pause/stop, rollover and brief-outage relay recovery\n";
+    std::cout << "PASS: WiFi scans, day-long recovery, capped retry, settings resume, pause/stop, rollover and brief-outage relay recovery\n";
 }

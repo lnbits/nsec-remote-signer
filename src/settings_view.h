@@ -50,8 +50,9 @@ inline Page page(const char* title, lv_event_cb_t back) {
     lv_obj_t* arrow = label(button, LV_SYMBOL_LEFT);
     lv_obj_center(arrow);
     if (back) lv_obj_add_event_cb(button, back, LV_EVENT_CLICKED, nullptr);
+    else lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t* heading = label(header, title);
-    lv_obj_align(heading, LV_ALIGN_LEFT_MID, 56, 0);
+    lv_obj_align(heading, LV_ALIGN_LEFT_MID, back ? 56 : 12, 0);
     result.body = lv_obj_create(result.root);
     plain(result.body);
     lv_obj_set_size(result.body, lv_pct(100), 0);
@@ -124,7 +125,7 @@ inline Device device(bool wake, unsigned rotation, lv_event_cb_t back,
 }
 
 struct Menu { Page page; lv_obj_t* wifiStatus; };
-inline Menu menu(const char* wifiStatus, const char* apDetails,
+inline Menu menu(const char* wifiStatus, bool apActive,
                  lv_event_cb_t back, lv_event_cb_t device, lv_event_cb_t wifi,
                  lv_event_cb_t clients, lv_event_cb_t ap, lv_event_cb_t exitAP,
                  lv_event_cb_t info, lv_event_cb_t reboot) {
@@ -132,14 +133,9 @@ inline Menu menu(const char* wifiStatus, const char* apDetails,
     row(result.page.body, "Device Settings", nullptr, LV_SYMBOL_RIGHT, device);
     result.wifiStatus = row(result.page.body, "WiFi Settings", wifiStatus, LV_SYMBOL_RIGHT, wifi, 64).detail;
     row(result.page.body, "Authorized Clients", nullptr, LV_SYMBOL_RIGHT, clients);
-    row(result.page.body, "Key and Relay Settings", nullptr, LV_SYMBOL_RIGHT, ap);
-    if (apDetails) {
-        lv_obj_t* details = label(result.page.body, apDetails, true);
-        lv_obj_set_width(details, lv_pct(100));
-        lv_label_set_long_mode(details, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_pad_ver(details, 12, 0);
+    row(result.page.body, "Key and Relay Settings", apActive ? "Show WiFi QR code" : nullptr, LV_SYMBOL_RIGHT, ap);
+    if (apActive)
         row(result.page.body, "Exit AP Mode", nullptr, LV_SYMBOL_RIGHT, exitAP);
-    }
     row(result.page.body, "Device Information", nullptr, LV_SYMBOL_RIGHT, info);
     row(result.page.body, "Reboot Device", nullptr, LV_SYMBOL_RIGHT, reboot);
     return result;

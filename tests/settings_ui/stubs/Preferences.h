@@ -20,6 +20,14 @@ public:
         return open;
     }
     void end() { open = false; }
+    bool isKey(const char* key) {
+        assert(open);
+        return (pinNamespace ? pinStrings : strings).count(key) != 0;
+    }
+    bool remove(const char* key) {
+        assert(open);
+        return !failWrite && (pinNamespace ? pinStrings : strings).erase(key) != 0;
+    }
     String getString(const char* key, const char* fallback) {
         assert(open);
         auto& values = pinNamespace ? pinStrings : strings;

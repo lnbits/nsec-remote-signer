@@ -1,4 +1,5 @@
 #include "pin_keypad.h"
+#include "wifi_keyboard.h"
 #include "AXS15231B_touch.h"
 #include <cassert>
 #include <cstring>
@@ -47,5 +48,30 @@ int main() {
     // Ordinary numeric keyboards retain long-press repeat.
     lv_obj_del(kb);lv_textarea_set_text(ta,"");kb=lv_keyboard_create(lv_scr_act());lv_keyboard_set_mode(kb,LV_KEYBOARD_MODE_NUMBER);lv_keyboard_set_textarea(kb,ta);lv_obj_update_layout(kb);
     contact(kb,"5",true);advance(1000);assert(strlen(lv_textarea_get_text(ta))>1);
-    std::cout<<"PASS: real LVGL + production touch driver: immediate single digit, held digit, rapid separate taps, backspace repeat, unchanged ordinary keyboard\n";
+    contact(kb,"5",false);advance(15);
+
+    lv_obj_del(kb);
+    lv_textarea_set_text(ta,"");
+    lv_textarea_set_password_mode(ta,true);
+    lv_textarea_set_password_show_time(ta,0);
+    kb=lv_keyboard_create(lv_scr_act());
+    WiFiKeyboard::configure(kb);
+    lv_keyboard_set_textarea(kb,ta);
+    lv_obj_update_layout(kb);
+    auto enter=[&](const char* key,unsigned duration=20) {
+        contact(kb,key,true);advance(duration);
+        contact(kb,key,false);advance(20);
+    };
+    auto expect=[&](const char* value) {assert(!strcmp(lv_textarea_get_text(ta),value));};
+    enter("a",1500);expect("a");
+    enter("a");enter("a");expect("aaa"); // distinct fast taps
+    contact(kb,"s",true);advance(30);
+    contact(kb,"d",true);advance(40);
+    contact(kb,"s",true);advance(30);
+    contact(kb,"s",false);advance(20);expect("aaas"); // slide across a key boundary
+    enter("ABC");enter("Q",1100);expect("aaasQ");
+    enter("1#");enter("2",1100);enter("!",1100);enter(" ",1100);expect("aaasQ2! ");
+    enter("abc");enter("z",1100);expect("aaasQ2! z");
+    enter(LV_SYMBOL_BACKSPACE,900);assert(strlen(lv_textarea_get_text(ta))<8);
+    std::cout<<"PASS: LVGL + touch driver, PIN and WiFi held keys, slides, rapid taps, mode switches, backspace repeat and unchanged ordinary keyboard\n";
 }

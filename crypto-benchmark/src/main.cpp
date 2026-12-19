@@ -10,8 +10,8 @@
 #include <functional>
 #include <vector>
 #include "nostr.h"
-#include "../../lib/nostr/nip44/nip44.h"
-#include "../../lib/nostr/nip44/helpers.h"
+#include "../baseline/nostr/nip44/nip44.h"
+#include "../baseline/nostr/nip44/helpers.h"
 #include "local_keys.h"
 #define STR_IMPL(x) #x
 #define STR(x) STR_IMPL(x)

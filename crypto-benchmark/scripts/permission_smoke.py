@@ -102,4 +102,4 @@ async def run(a):
   record({'case':'complete','passed':True})
  port.close();log.close()
 if __name__=='__main__':
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--port',default='/dev/cu.usbmodem1101');p.add_argument('--relay',default='wss://relay.nostrconnect.com');p.add_argument('--output',type=Path,default=Path('.local-validation/permission-smoke.jsonl'));p.add_argument('--capture-dir',type=Path);asyncio.run(run(p.parse_args()))
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--port',default='/dev/cu.usbmodem1101');p.add_argument('--relay',default='wss://nrs.primal.net');p.add_argument('--output',type=Path,default=Path('.local-validation/permission-smoke.jsonl'));p.add_argument('--capture-dir',type=Path);asyncio.run(run(p.parse_args()))

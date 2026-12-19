@@ -918,8 +918,6 @@ WARN_LOGFILE           =
 # Note: If this tag is empty the current directory is searched.
 
 INPUT                  = src \
-                         lib/nostr \
-                         lib/aes \
                          README.md \
                          ARCHITECTURE.md
 

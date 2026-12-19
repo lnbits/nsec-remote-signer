@@ -14,7 +14,8 @@ namespace UI {
         SCREEN_SETTINGS_SUB,
         SCREEN_CLIENTS,
         SCREEN_INFO,
-        SCREEN_AP_PASSWORD
+        SCREEN_AP_PASSWORD,
+        SCREEN_KEY_RELAY
     } screen_state_t;
 
     // Initialization and cleanup

@@ -119,50 +119,77 @@ The application follows a **modular architecture** with clear separation of conc
 
 ### Connectivity Modules
 
-#### `src/wifi.cpp` / `src/wifi.h`
-**WiFi connection and access point management**
-- Manages WiFi station and AP mode operation
-- Implements credential storage and auto-connection
-- Provides network scanning and connection status monitoring
-- Creates configuration web server in AP mode
-- Integrates with Settings module for network persistence
+#### `src/wifi_manager.cpp` and WiFi settings
 
-**Key Functions:**
-- `startConnection()`: Connect to saved or new network
-- `startAPMode()`: Enable configuration access point
-- `processScanResults()`: Handle network discovery
-- `saveCredentials()`: Store network authentication
-- `setStatusCallback()`: Integration with App coordinator
+The WiFi worker serializes scans and connection attempts. While the user browses
+networks, the main task suspends its recovery timer. During each scan,
+[`wifi_scan.h`](src/wifi_scan.h) also pauses Arduino's automatic retries.
+If a pending join blocks the scan, the worker cancels that join and retries once.
+It keeps established connections and saved credentials. The screen distinguishes
+a scan error from a successful scan that found no networks.
 
-**AP Mode Configuration:**
-- Creates web server for device setup
-- Handles NWC URL configuration via web interface
-- Provides WiFi network selection and credential entry
+The WiFi password form masks the password by default and again on submission.
+[`wifi_keyboard.h`](src/wifi_keyboard.h) enters printable characters on release
+and reapplies this behavior after layout changes. Backspace still repeats.
+The password is saved to Preferences after a successful connection.
 
-#### `src/remote_signer.cpp` / `src/remote_signer.h`
-**NIP-46 Remote Signer protocol implementation**
-- Implements NIP-46 (Nostr Connect) protocol over WebSocket connections
-- Handles Nostr event encryption/decryption using NIP-44
-- Manages client authorization and event signing requests
-- Provides secure private key storage and management
-- Implements automatic reconnection and connection health monitoring
+The separate configuration access point serves the Nostr key and relay form.
 
-**Key Functions:**
-- `connectToRelay()`: Establish WebSocket connection to Nostr relay
-- `handleSigningRequestEvent()`: Process incoming signing requests
-- `handleConnect()`: Handle client connection requests
-- `handleSignEvent()`: Process event signing requests with user confirmation
-- `loadConfigFromPreferences()`: Load signer configuration
-- `websocketEvent()`: Handle WebSocket events and Nostr messages
+#### `src/remote_signer.cpp` and the signer workers
 
-**Protocol Features:**
-- Full NIP-46 method support (connect, sign_event, get_public_key, etc.)
-- NIP-44 encryption for all client communications
-- Client authorization management with user approval
-- Event signing confirmation via touch interface
-- Hardware-isolated private key storage
+The main task loads the two identities, starts SNTP and enforces persisted
+client permissions. The device public key identifies the bunker. The user
+public key identifies the author of events returned by `sign_event`.
+
+- `src/relay_worker.cpp` owns one `Nostr::Client`. Once WiFi and the system
+  clock are ready, it monitors every primary in a `Nostr::RelayPool`. Each
+  subscription requests live kind 24133 events with the device's `p` tag.
+  V2 handles TLS, framing, signature verification and per-relay reconnection.
+  Losing one relay leaves approvals active while another subscription works.
+- The verified event callback checks the recipient, a time window of five
+  minutes past to one minute future and a 32-ID replay history. It copies the
+  sender, timestamp and ciphertext before returning. The main task checks
+  freshness again when dequeuing a request.
+- `src/crypto_worker.cpp` owns the loaded `Nostr::Key` objects. It decrypts
+  requests with the device key. The main task parses the NIP-46 JSON and
+  applies the client policy. A signing job owns the event document displayed
+  for approval. `src/signer_protocol.h` converts its tags to the arrays used
+  by `Nostr::signEvent` without reinterpreting content or tag values.
+- The worker encrypts the response to the client and signs a kind-24133 event
+  with the device key. The relay task publishes that event across the pool.
+  It collects one result per destination and reports a single outcome to the
+  UI. After the first positive `OK`, remaining writes get up to 1.5 seconds.
+  Without a positive receipt the job has a 30-second deadline. Acceptance by
+  a relay does not confirm receipt by the client.
+- Session, identity and permission revisions cancel obsolete approvals and
+  queued replies. The crypto worker prunes idle peer keys and clears its
+  caches on invalidation.
+
+The PSRAM profile reserves three 144 KiB receive buffers. This preserves the
+existing complete-message budget including the relay envelope. Decrypted
+requests are limited to 100,000 bytes with a separate 128 KiB ArduinoJson
+pool limit. A signed event supports up to 64 nonempty tags and 256 fields
+including one terminator per tag. Embedded NULs are rejected before signing.
+
+NIP-44 is the default transport even when an RPC asks for NIP-04 operations.
+A verified legacy request receives a legacy response. The build enables
+`NOSTR_ENABLE_NIP04` for v2 encryption. V2’s NIP-04 decrypt API requires a
+signed kind-4 event. For the bare ciphertext supplied by `nip04_decrypt` and
+legacy kind-24133 envelopes, `src/nip04_payload.h` uses `Key::sharedSecret`
+with the ESP32 Mbed TLS Base64 and AES-CBC APIs.
 
 ### Configuration and Storage
+
+The signer stores an ordered JSON array in `signer/relay_urls`. When absent,
+the legacy `relay_url` is read and the old factory value maps to the new pair.
+The QR, portal, device information screen and `switch_relays` use the same list.
+An invalid saved list leaves relay connections disabled until corrected.
+
+First use enters `APP_STATE_PIN_SETUP` before the WiFi or signer workers start.
+Existing custom PINs stay in `pin-config/pin`. With WiFi enabled, the device
+uses the [ESP32-S3 hardware RNG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-reference/system/random.html)
+to generate a missing or obsolete AP password and saves it in
+`shop-config/ap_password`. The portal stays off if no valid password can be loaded or saved.
 
 #### `src/settings.cpp` / `src/settings.h`
 **Application settings and persistent storage**
@@ -185,26 +212,12 @@ The application follows a **modular architecture** with clear separation of conc
 - Screen state enumeration
 - Hardware-specific configurations
 
-### External Libraries
+### Nostr dependency
 
-#### `lib/TFT_eSPI/`
-**Enhanced display driver library**
-- Comprehensive TFT display driver with touch support
-- Multiple display controller support (ST7796, ILI9341, etc.)
-- Font rendering and graphics primitives
-- Hardware-specific optimizations for ESP32
-
-#### `lib/aes/`
-**AES encryption implementation**
-- Provides cryptographic functions for secure communication
-- Used by NWC module for Nostr message encryption
-
-#### `lib/nostr/`
-**Nostr protocol implementation**
-- NIP-19 bech32 encoding/decoding (`nip19.cpp`)
-- NIP-44 encryption for secure messaging (`nip44/`)
-- Nostr event creation and verification (`nostr.cpp`)
-- Integration with Bitcoin cryptographic functions
+The [PlatformIO configuration](platformio.ini) selects the
+[Arduino Nostr v2 branch](https://github.com/lnbits/arduino-nostr/tree/codex/arduino-nostr-v2).
+Its bundled libsecp256k1 supplies Schnorr signing and verification. Only the
+historical benchmark environments compile the pre-v2 Nostr sources.
 
 ---
 
@@ -212,19 +225,19 @@ The application follows a **modular architecture** with clear separation of conc
 
 ### 1. **Application Startup**
 ```
-main.cpp → App::init() → Display::init() → Settings::init() → WiFiManager::init() → UI::init() → RemoteSigner::init()
+main.cpp → App::init() → Display::init() → Settings::init() → PIN setup if required → WiFiManager::init() → UI::init() → RemoteSigner::init()
 ```
 
 ### 2. **Client Connection Flow**
 ```
 Client application → NIP-46 connect request → RemoteSigner::handleConnect() → 
-UI authorization prompt → User approval → RemoteSigner::sendResponse() → Client authorized
+UI authorization prompt → Save client policy → CryptoWorker → RelayWorker
 ```
 
 ### 3. **Event Signing Flow**
 ```
 Authorized client → NIP-46 sign_event request → RemoteSigner::handleSignEvent() → 
-UI signing confirmation → User approval → Event signed → Encrypted response to client
+Client policy and optional approval → User signature → Encrypted device-signed response
 ```
 
 ### 4. **WiFi Configuration Flow**
@@ -247,7 +260,7 @@ Persist value → Update active setting on success, retain previous value on fai
 - **WebSocket connection** to Nostr relay servers
 - **Encrypted messaging** using NIP-44 encryption
 - **Event types**: Kind 24133 for remote signer requests and responses
-- **Method support**: connect, sign_event, get_public_key, ping, nip04/nip44 encrypt/decrypt
+- **Method support**: connect, sign_event, get_public_key, switch_relays, ping, nip04/nip44 encrypt/decrypt
 
 ### Nostr Protocol Integration
 - **Event signing** with secp256k1 Schnorr signatures
@@ -280,7 +293,7 @@ Persist value → Update active setting on success, retain previous value on fai
 
 ### Cryptographic Security
 - **secp256k1 key pairs** for Nostr identity and event signing
-- **NIP-44 encryption** for all client communications
+- **NIP-44 encryption** by default, with explicit legacy NIP-04 support
 - **Hardware-isolated private keys** never leave the device
 - **PIN protection** for settings access
 - **Secure storage** of credentials in ESP32 Preferences
@@ -289,7 +302,7 @@ Persist value → Update active setting on success, retain previous value on fai
 - **HTTPS/WSS connections** for all external communications
 - **Encrypted Nostr messaging** using NIP-44 standard
 - **Client authorization** requiring user approval for each connection
-- **Event signing confirmation** requiring user approval for each request
+- **Event signing confirmation** governed by per-client and per-kind approval settings
 
 ---
 
@@ -302,9 +315,7 @@ Persist value → Update active setting on success, retain previous value on fai
 - **Build flags** for debugging and optimization
 
 ### Key Dependencies
-- `lovyan03/LovyanGFX@^0.4.14`: Display driver
-- `lvgl/lvgl@^8.1.0`: GUI framework
-- `lnbits/Nostr@^0.2.0`: Nostr protocol implementation
-- `micro-bitcoin/uBitcoin`: Bitcoin cryptographic functions
-- `bblanchon/ArduinoJson@^6.21.0`: JSON processing
-- `links2004/WebSockets@^2.3.7`: WebSocket client
+- `moononournation/GFX Library for Arduino@1.4.7` drives the display.
+- `lvgl/lvgl@^8.1.0` provides the UI.
+- `lnbits/arduino-nostr` on `codex/arduino-nostr-v2` supplies relay and cryptographic operations.
+- `bblanchon/ArduinoJson@^6.21.0` handles application JSON.

@@ -1,6 +1,7 @@
 #pragma once
 #include "settings_view.h"
 #include "pin_keypad.h"
+#include "wifi_keyboard.h"
 
 namespace SettingsFormView {
 struct Form {
@@ -55,7 +56,7 @@ inline Form form(const char* title, const char* submitText, bool numeric,
     lv_obj_set_style_pad_column(footer, 12, 0);
     lv_obj_set_flex_flow(footer, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(footer, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    SettingsView::action(footer, "Cancel", false, cancel);
+    if (cancel) SettingsView::action(footer, "Cancel", false, cancel);
     result.submit = SettingsView::action(footer, submitText, true, submit);
     result.keyboard = lv_keyboard_create(result.page.root);
     lv_obj_set_size(result.keyboard, lv_pct(100), lv_pct(45));
@@ -107,5 +108,59 @@ inline lv_obj_t* field(Form& form, const char* caption, bool pin = false, uint32
         focus(static_cast<lv_obj_t*>(lv_event_get_user_data(event)), lv_event_get_target(event));
     }, LV_EVENT_CLICKED, form.keyboard);
     return input;
+}
+
+inline Form initialPin(lv_obj_t*& first, lv_obj_t*& confirm, lv_event_cb_t save) {
+    Form setup = form("Create PIN", "Save PIN", true, nullptr, save);
+    auto* help = SettingsView::label(setup.page.body, "Choose at least 4 digits to protect pairing and settings.", true);
+    lv_obj_set_width(help, lv_pct(100));
+    lv_label_set_long_mode(help, LV_LABEL_LONG_WRAP);
+    first = field(setup, "New PIN", true, 0, true);
+    confirm = field(setup, "Confirm PIN", true, 0, true);
+    lv_obj_add_event_cb(setup.keyboard, [](lv_event_t* event) {
+        auto* keyboard = lv_event_get_target(event);
+        auto* confirm = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+        if (lv_keyboard_get_textarea(keyboard) != confirm) focus(keyboard, confirm);
+    }, LV_EVENT_READY, confirm);
+    return setup;
+}
+
+struct WiFiPassword {
+    lv_obj_t* field;
+    lv_obj_t* show;
+};
+
+inline WiFiPassword wifiPassword(Form& form, const char* ssid) {
+    auto* network = SettingsView::label(form.page.body, ssid, true);
+    lv_obj_set_width(network, lv_pct(100));
+    lv_label_set_long_mode(network, LV_LABEL_LONG_WRAP);
+    auto* input = field(form, "WiFi password", false, 64);
+    WiFiKeyboard::configure(form.keyboard);
+
+    // In landscape the keyboard leaves room for a single row below the field.
+    const bool landscape = lv_disp_get_hor_res(nullptr) > lv_disp_get_ver_res(nullptr);
+    auto* show = lv_checkbox_create(landscape ? lv_obj_get_parent(form.submit) : lv_obj_get_parent(input));
+    if (landscape) lv_obj_move_to_index(show, 0);
+    lv_checkbox_set_text_static(show, "Show password");
+    lv_obj_clear_flag(show, LV_OBJ_FLAG_CLICK_FOCUSABLE);
+    lv_obj_set_style_text_font(show, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(show, lv_color_hex(SettingsView::TEXT), 0);
+    lv_obj_set_style_pad_ver(show, 10, 0);
+    lv_obj_set_style_pad_column(show, 8, 0);
+    lv_obj_set_style_border_color(show, lv_color_hex(SettingsView::ACCENT), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(show, lv_color_hex(SettingsView::ACCENT), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_add_event_cb(show, [](lv_event_t* event) {
+        auto* field = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+        lv_textarea_set_password_mode(field, !lv_obj_has_state(lv_event_get_target(event), LV_STATE_CHECKED));
+    }, LV_EVENT_VALUE_CHANGED, input);
+
+    auto mask = [](lv_event_t* event) {
+        auto* checkbox = static_cast<lv_obj_t*>(lv_event_get_user_data(event));
+        lv_obj_clear_state(checkbox, LV_STATE_CHECKED);
+        lv_event_send(checkbox, LV_EVENT_VALUE_CHANGED, nullptr);
+    };
+    lv_obj_add_event_cb(form.submit, mask, LV_EVENT_CLICKED, show);
+    lv_obj_add_event_cb(form.keyboard, mask, LV_EVENT_READY, show);
+    return {input, show};
 }
 }

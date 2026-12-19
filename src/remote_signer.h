@@ -1,10 +1,10 @@
 #pragma once
 
 #include <Arduino.h>
-#include <WebSocketsClient.h>
 #include <ArduinoJson.h>
 #include <lvgl.h>
 
+namespace Nostr { class RelayPool; }
 namespace RemoteSigner {
 #ifdef SIGNER_HARDWARE_TEST
     void hardwareTestCommand(char c);
@@ -22,13 +22,14 @@ namespace RemoteSigner {
     
     // Configuration management
     void loadConfigFromPreferences();
-    void saveConfigToPreferences();
-    String getRelayUrl();
-    void setRelayUrl(const String& url);
+    const Nostr::RelayPool& getRelays();
+    String relayDisplayText();
+    enum class SaveResult { Saved, InvalidKey, StorageError };
+    SaveResult saveConfiguration(const Nostr::RelayPool& relays, const String& privateKey);
     
     // User keypair management (for signing events)
     String getUserPrivateKey();
-    void setUserPrivateKey(const String& privKeyHex);
+    bool setUserPrivateKey(const String& privKeyHex);
     String getUserPublicKey();
     
     // Device keypair management (for NIP-46 communication, read-only)
@@ -36,18 +37,16 @@ namespace RemoteSigner {
     
     // Legacy compatibility (maps to user keypair)
     String getPrivateKey();
-    void setPrivateKey(const String& privKeyHex);
+    bool setPrivateKey(const String& privKeyHex);
     String getPublicKey();
     
     String getBunkerUrl();
 
-    bool trySaveConfigToPreferences();
     int getAuthorizedClientCount();
     void removeOldestClient();
     void removeHalfClients();
     
     // NIP-46 protocol handlers
-    void handleSigningRequestEvent(const String& requestingPubKey, String& ciphertext);
     void handleConnect(DynamicJsonDocument& doc, const String& requestingPubKey);
     void handleSignEvent(DynamicJsonDocument& doc, const char* requestingPubKey);
     void handlePing(DynamicJsonDocument& doc, const char* requestingPubKey);
@@ -76,10 +75,6 @@ namespace RemoteSigner {
     bool setClientPolicy(const String& key,bool automatic,const String& kinds,const String& automaticKinds = "",const String* name = nullptr);
     bool revokeClient(const String& key);
 
-    // Device keypair generation (internal use)
-    void generateDeviceKeypair();
-    void saveDeviceKeypairToPreferences();
-    
     // Secret key management
     void refreshSecretKey();
     

@@ -12,6 +12,7 @@
 #include "app.h"
 #include "ui_layout.h"
 #include "settings_view.h"
+#include "access_point_view.h"
 #include "settings_actions.h"
 #include "client_detail_view.h"
 #include "client_policy.h"
@@ -117,6 +118,7 @@ namespace UI {
     }
     
     void loadScreen(screen_state_t screen) {
+        if (screen == SCREEN_KEY_RELAY && !WiFiManager::isAPModeActive()) screen = SCREEN_SETTINGS;
         current_screen = screen;
 
         // Use smoother screen clearing
@@ -144,6 +146,12 @@ namespace UI {
                 break;
             case SCREEN_AP_PASSWORD:
                 createAPPasswordScreen();
+                break;
+            case SCREEN_KEY_RELAY:
+                AccessPointView::page(WiFiManager::getAPSSID().c_str(), WiFiManager::getAPPassword().c_str(),
+                    WiFiManager::getAPIP().c_str(),
+                    [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); },
+                    WiFiManager::exitAPModeEventHandler);
                 break;
             case SCREEN_INFO:
                 createInfoScreen();
@@ -257,7 +265,6 @@ namespace UI {
         lv_obj_add_event_cb(qr_btn, [](lv_event_t* e) {
             lv_event_code_t code = lv_event_get_code(e);
             if (code == LV_EVENT_CLICKED) {
-                Serial.println(RemoteSigner::getBunkerUrl());
                 // Reset activity timer
                 App::resetActivityTimer();
                 // Show PIN verification screen before displaying QR code
@@ -402,14 +409,10 @@ namespace UI {
     }
 
     void createSettingsScreen() {
-        String status = WiFiManager::isAPModeActive() ? "AP Mode Active" :
+        const bool apActive = WiFiManager::isAPModeActive();
+        String status = apActive ? "AP Mode Active" :
             (WiFiManager::isConnected() ? WiFiManager::getSSID() : "Not Connected");
-        String details;
-        if (WiFiManager::isAPModeActive()) {
-            details = "AP Active\nSSID: " + WiFiManager::getAPSSID() +
-                "\nPassword: " + WiFiManager::getAPPassword() + "\nIP: " + WiFiManager::getAPIP();
-        }
-        auto menu = SettingsView::menu(status.c_str(), details.length() ? details.c_str() : nullptr,
+        auto menu = SettingsView::menu(status.c_str(), apActive,
             [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SIGNER_STATUS); },
             [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS_SUB); },
             [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_WIFI); },
@@ -443,10 +446,7 @@ namespace UI {
                 App::resetActivityTimer();
                 WiFiManager::connectWithPassword(wifi_password_field, wifi_password_keyboard);
             });
-        auto* network = SettingsView::label(form.page.body, ssid, true);
-        lv_obj_set_width(network, lv_pct(100));
-        lv_label_set_long_mode(network, LV_LABEL_LONG_WRAP);
-        wifi_password_field = SettingsFormView::field(form, "WiFi password", false, 64);
+        wifi_password_field = SettingsFormView::wifiPassword(form, ssid).field;
         wifi_password_keyboard = form.keyboard;
         WiFiManager::setStatusLabel(form.status);
         lv_obj_add_event_cb(form.keyboard, WiFiManager::passwordKBEventHandler, LV_EVENT_READY, nullptr);
@@ -499,7 +499,7 @@ namespace UI {
             (WiFiManager::isConnected() ? WiFiManager::getSSID() : "Not connected");
         String ip = WiFiManager::isAPModeActive() ? WiFiManager::getAPIP() :
             (WiFiManager::isConnected() ? WiFiManager::getLocalIP() : "Not connected");
-        DeviceInfoView::page(RemoteSigner::getRelayUrl().c_str(), RemoteSigner::getPublicKey().c_str(),
+        DeviceInfoView::page(RemoteSigner::relayDisplayText().c_str(), RemoteSigner::getPublicKey().c_str(),
             App::getVersion().c_str(), heap.c_str(), WiFi.macAddress().c_str(), wifi.c_str(), ip.c_str(),
             [](lv_event_t*) { App::resetActivityTimer(); loadScreen(SCREEN_SETTINGS); });
     }
@@ -563,7 +563,8 @@ namespace UI {
         lv_label_set_text(ok_label, "OK");
         lv_obj_center(ok_label);
 
-        Serial.println(title + ": " + message);
+        // Messages can contain the configuration hotspot password.
+        Serial.println(title);
     }
 
     static lv_obj_t* confirmationOverlay=nullptr;

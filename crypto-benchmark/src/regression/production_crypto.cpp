@@ -1,8 +1,8 @@
 #include <Arduino.h>
-#include "../../../lib/nostr/crypto_cache.h"
+#include "../../legacy/nostr/crypto_cache.h"
 uint32_t regressionClock = 0;
 #define millis() regressionClock
-#include "../../../lib/nostr/crypto_cache.cpp"
+#include "../../legacy/nostr/crypto_cache.cpp"
 #undef millis
 unsigned regressionSecretCount() {
     unsigned count = 0;

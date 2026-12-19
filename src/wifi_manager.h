@@ -108,5 +108,4 @@ namespace WiFiManager {
     void handleAPRoot();
     void handleAPConfig();
     void handleCurrentConfig();
-    void updateSettingsScreenForAPMode();
 }

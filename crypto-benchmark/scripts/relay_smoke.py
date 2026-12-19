@@ -171,4 +171,4 @@ async def run(a):
   record({'case':'complete','passed':True})
  port.close();log.close()
 if __name__=='__main__':
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--timing-only',action='store_true');p.add_argument('--controls-only',action='store_true');p.add_argument('--overload-only',action='store_true');p.add_argument('--port',default='/dev/cu.usbmodem1101');p.add_argument('--relay',default='wss://relay.nostrconnect.com');p.add_argument('--output',type=Path,default=Path('.local-validation/relay-smoke.jsonl'));a=p.parse_args();asyncio.run(run(a))
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--timing-only',action='store_true');p.add_argument('--controls-only',action='store_true');p.add_argument('--overload-only',action='store_true');p.add_argument('--port',default='/dev/cu.usbmodem1101');p.add_argument('--relay',default='wss://nrs.primal.net');p.add_argument('--output',type=Path,default=Path('.local-validation/relay-smoke.jsonl'));a=p.parse_args();asyncio.run(run(a))

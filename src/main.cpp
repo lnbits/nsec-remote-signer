@@ -19,24 +19,14 @@
 #include <esp_timer.h>
 #endif
 
-// Import Nostr library for memory initialization
-#include "../lib/nostr/nostr.h"
-#include "../lib/nostr/bounded_json.h"
-
-// Bounded JSON capacity is allocated on demand, not reserved at startup.
-#define EVENT_NOTE_SIZE nostr::json::MAX_ENVELOPE_CAPACITY
-#define ENCRYPTED_MESSAGE_BIN_SIZE 100000
-    
+// Key import and the LVGL approval path also run on the Arduino loop task.
+SET_LOOP_TASK_STACK_SIZE(16384);
 
 void setup(void)
 {
     Serial.begin(115200);
     Serial.println("=== Remote Nostr Signer Starting ===");
-    // Initialize PSRAM memory space for Nostr operations to prevent heap fragmentation
-    Serial.println("Initializing Nostr memory space...");
-    nostr::initMemorySpace(EVENT_NOTE_SIZE, ENCRYPTED_MESSAGE_BIN_SIZE);
-    Serial.println("Nostr memory space initialized");
-    
+
     // Initialize all application modules through the App coordinator
     App::init();
     

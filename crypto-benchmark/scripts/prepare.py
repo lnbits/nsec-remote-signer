@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reuse the signer's installed dependencies; isolate PlatformIO cache writes."""
+"""Resolve the pinned benchmark dependencies and isolate PlatformIO cache writes."""
 import hashlib
 import json
 import os
@@ -21,10 +21,10 @@ if not (core/'platforms/espressif32').exists():
 for package in (installed/'packages').iterdir():
     dest=core/'packages'/package.name
     if package.is_dir() and not dest.exists():dest.symlink_to(package)
-libs=repo/'.pio/libdeps/esp32-s3-n16r8v'
-ubtc=libs/'uBitcoin@src-145273bbae45fe504167fd6fe0ebe9ce'
+subprocess.run([str(project/'scripts/pio.sh'), 'pkg', 'install', '-d', str(project), '-e', 'benchmark'], check=True)
+libs=project/'.pio/libdeps/benchmark'
+ubtc=libs/'uBitcoin'
 expected='877542fdc16319dd92a7d2a679ea9dacce474bd2'
-if not ubtc.exists():raise SystemExit('Build the signer dependencies first; see README for the pinned uBitcoin revision.')
 revision=subprocess.check_output(['git','-C',str(ubtc),'rev-parse','HEAD'],text=True).strip()
 if revision!=expected:raise SystemExit('uBitcoin revision differs from the measured baseline; do not silently replace it.')
 

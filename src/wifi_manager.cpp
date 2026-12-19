@@ -4,6 +4,7 @@
 #include "wifi_manager.h"
 #include "ui_updates.h"
 #include "wifi_recovery.h"
+#include "wifi_scan.h"
 #include "wifi_credentials.h"
 #include <atomic>
 #include <WiFi.h>
@@ -13,8 +14,7 @@
 #include "ui.h"
 #include "remote_signer.h"
 
-// Import Nostr library components for key derivation
-#include "../lib/nostr/nostr.h"
+#include "config_portal.h"
 
 namespace WiFiManager {
     // Connection management
@@ -80,42 +80,16 @@ namespace WiFiManager {
                         scanActive = true;
                         Serial.println("Starting WiFi scan...");
                         
-                        // Arduino's scan API enables STA without disconnecting an
-                        // existing station or disabling AP mode. Scanning is read-only.
-                        int n = WiFi.scanNetworks();
-                        Serial.print("Scan completed, found ");
-                        Serial.print(n);
-                        Serial.println(" networks");
-                        
+                        const int n = scanWithRetry();
+                        Serial.printf("WiFi scan: result=%d\n", n);
                         wifi_scan_result_t result{};
                         result.revision = command.revision;
-
-                        // Check for scan errors (negative return values)
-                        if (n < 0) {
-                            Serial.print("WiFi scan failed with error code: ");
-                            Serial.println(n);
-                            Serial.println("Retrying scan in 1 second...");
-                            delay(1000);
-                            
-                            // Retry scan once
-                            n = WiFi.scanNetworks();
-                            Serial.print("Retry scan found ");
-                            Serial.print(n);
-                            Serial.println(" networks");
-                        }
-                        
-                        if (n < 0) {
-                            Serial.println("Scan failed after retry, returning empty results");
-                            result.network_count = 0;
-                        } else {
-                            result.network_count = (n > 9) ? 9 : n;
-                            
-                            for (int i = 0; i < result.network_count; i++) {
-                                strncpy(result.ssids[i], WiFi.SSID(i).c_str(), 32);
-                                result.ssids[i][32] = '\0';
-                                result.rssi[i] = WiFi.RSSI(i);
-                                result.encrypted[i] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
-                            }
+                        result.network_count = (n > 9) ? 9 : n;
+                        for (int i = 0; i < result.network_count; i++) {
+                            strncpy(result.ssids[i], WiFi.SSID(i).c_str(), 32);
+                            result.ssids[i][32] = '\0';
+                            result.rssi[i] = WiFi.RSSI(i);
+                            result.encrypted[i] = (WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
                         }
                         
                         WiFi.scanDelete(); // Results have been copied to the bounded queue.
@@ -236,7 +210,8 @@ namespace WiFiManager {
     }
     
     void init() {
-        WiFi.mode(WIFI_STA);
+        if (WiFi.mode(WIFI_STA) && !Settings::ensureAPPassword())
+            Serial.println("AP password unavailable");
         WiFi.setAutoReconnect(true);
         disconnectEventId = WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
             disconnectReason.store(info.wifi_sta_disconnected.reason);
@@ -411,19 +386,15 @@ namespace WiFiManager {
         wifi_scan_result_t result;
         while (xQueueReceive(wifi_scan_result_queue, &result, 0)) {
             if (result.revision != scan_revision) continue;
-            Serial.print("Found ");
-            Serial.print(result.network_count);
-            Serial.println(" networks.");
-            
             if (UI::getWiFiList()) {
                 lv_obj_clean(UI::getWiFiList());
+                wifi_ssids.clear();
                 
-                if (result.network_count == 0) {
-                    auto* empty = SettingsView::label(UI::getWiFiList(), "No networks found. Tap Scan to try again.", true);
+                if (const char* message = scanMessage(result.network_count)) {
+                    auto* empty = SettingsView::label(UI::getWiFiList(), message, true);
                     lv_obj_set_width(empty, lv_pct(100));
                     lv_label_set_long_mode(empty, LV_LABEL_LONG_WRAP);
                 } else {
-                    wifi_ssids.clear();
                     wifi_ssids.reserve(result.network_count);
                     
                     for (int i = 0; i < result.network_count; i++) {
@@ -442,6 +413,7 @@ namespace WiFiManager {
                             delay(1);
                         }
                     }
+                    Serial.printf("WiFi scan: displayed=%d\n", result.network_count);
                 }
             }
             return true;
@@ -450,9 +422,22 @@ namespace WiFiManager {
     }
       
     void startAPMode() {
-        if (ap_mode_active || ap_start_pending) return;
+        if (ap_mode_active) {
+            // A second PIN-verified visit should keep the current hotspot running.
+            UI::loadScreen(UI::SCREEN_KEY_RELAY);
+            return;
+        }
+        if (ap_start_pending) return;
+        if (Settings::pinState() != Settings::PinState::Ready ||
+            !WiFi.mode(WIFI_STA) || !Settings::ensureAPPassword()) {
+            UI::showErrorToast("Could not load AP password");
+            return;
+        }
         recovery.stop(); ++commandRevision; queuedConnect = 0;
         RemoteSigner::disconnect();
+        // The AP status timer skips station notifications. Record the loss
+        // now so leaving the portal always restarts the configured relays.
+        App::notifyWiFiStatusChanged(false);
         Serial.println("Starting Access Point mode...");
         WiFi.disconnect(true);
         ap_start_pending = true;
@@ -469,9 +454,12 @@ namespace WiFiManager {
         IPAddress subnet(255, 255, 255, 0);
         
         String password = Settings::getAPPassword();
-        bool ap_started = WiFi.softAP(ap_ssid, password.c_str());
+        bool ap_started = password.length() >= 8 && password.length() <= 63 &&
+                          WiFi.softAP(ap_ssid, password.c_str());
         if (!ap_started) {
-            Serial.println("Failed to start AP");
+            WiFi.softAPdisconnect(true);
+            WiFi.mode(WIFI_STA);
+            UI::showErrorToast("Failed to start AP");
             return;
         }
         
@@ -491,9 +479,7 @@ namespace WiFiManager {
         ap_mode_active = true;
         
         Serial.println("Access Point started successfully");
-        updateSettingsScreenForAPMode();
-        
-        UI::showMessage("Key and Relay Settings", "Connect to this WiFi hotspot, then open the IP address below to edit the Nostr key and relay.\nSSID: " + String(ap_ssid) + "\nPassword: " + getAPPassword() + "\nIP: " + String(ap_ip));
+        UI::loadScreen(UI::SCREEN_KEY_RELAY);
     }
     
     void stopAPMode() {
@@ -547,7 +533,6 @@ namespace WiFiManager {
         if (saved_url.length() > 0) {
             // Signer configuration loaded separately
             Serial.println("Signer config will be loaded from preferences");
-            Serial.println("Loaded Bunker URL from preferences: " + saved_url);
         } else {
             Serial.println("No saved Bunker URL found, using default");
         }
@@ -637,7 +622,7 @@ namespace WiFiManager {
         if (code == LV_EVENT_CLICKED) {
             Serial.println("Exiting Access Point mode");
             stopAPMode();
-            UI::loadScreen((UI::screen_state_t)1); // SCREEN_SETTINGS
+            UI::loadScreen(UI::SCREEN_SETTINGS);
         }
     }
     
@@ -676,206 +661,64 @@ namespace WiFiManager {
         // Timers are automatically cleaned up when objects are deleted
     }
     
-    void handleAPRoot() {
-        String html = R"(
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Nostr Remote Signer Configuration</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
-        .container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        .form-group { margin-bottom: 20px; }
-        label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
-        input[type="text"], input[type="password"], textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
-        textarea { height: 60px; resize: vertical; }
-        button { background-color: #4CAF50; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
-        button:hover { background-color: #45a049; }
-        .info { background-color: #e7f3ff; padding: 15px; border-radius: 4px; margin-bottom: 20px; word-wrap: break-word; }
-        .warning { background-color: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 4px; margin-bottom: 20px; }
-        .generate-btn { background-color: #2196F3; margin-left: 10px; padding: 8px 16px; font-size: 14px; }
-        .generate-btn:hover { background-color: #1976D2; }
-        .form-row { display: flex; align-items: end; gap: 10px; }
-        .form-row input { flex: 1; }
-        h1 { color: #333; text-align: center; }
-        .subtitle { text-align: center; color: #666; margin-bottom: 30px; }
-        .current-config { font-family: monospace; font-size: 12px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>🔐 Nostr Remote Signer</h1>
-        <p class="subtitle">Configure your device to act as a secure remote signer for Nostr applications</p>
-        
-        <div class="warning">
-            <strong>⚠️ Security Notice:</strong> Your private key will be stored securely on this device. Never share it with anyone or enter it on untrusted websites.
-        </div>
-        
-        <div class="info">
-            <strong>Current Bunker URL:</strong><br>
-            <span id="current-url" class="current-config">Loading...</span>
-        </div>
-        
-        <form action="/config" method="post">
-            <div class="form-group">
-                <label for="private_key">Nostr Private Key (64-character hex):</label>
-                <input type="password" id="private_key" name="private_key" placeholder="64-character hex private key" required value="{{private_key}}">
-                <small style="color: #666;">Enter your Nostr private key as 64 hex characters</small>
-            </div>
-            
-            <div class="form-group">
-                <label for="relay_url">Nostr Relay URL:</label>
-                <input type="text" id="relay_url" name="relay_url" placeholder="wss://relay.nostrconnect.com" required value="{{relay_url}}">
-                <small style="color: #666;">WebSocket URL of the Nostr relay to connect to</small>
-            </div>
-            
-            <div class="form-group">
-                <label for="public_key">Public Key (readonly):</label>
-                <input type="text" id="public_key" name="public_key" readonly style="background-color: #f8f9fa;">
-                <small style="color: #666;">This will be automatically calculated from your private key</small>
-            </div>
-            
-            <button type="submit" style="width: 100%;">Save Configuration</button>
-        </form>
-    </div>
-</body>
-</html>
-        )";
-        // now fill in current values
-        String currentRelay = RemoteSigner::getRelayUrl();
-        String currentPrivateKey = RemoteSigner::getPrivateKey();
-        if (currentPrivateKey.length() > 0) {
-            html.replace("{{private_key}}", currentPrivateKey);
-        }
-        if (currentRelay.length() > 0) {
-            html.replace("{{relay_url}}", currentRelay);
-        } else {
-            html.replace("{{relay_url}}", "wss://relay.nostrconnect.com");
-        }
-
-        ap_server.send(200, "text/html", html);
+    static void sendPortalPage(ConfigPortal::Page view) {
+        const auto page = ConfigPortal::page(RemoteSigner::getRelays(),
+            RemoteSigner::getUserPublicKey().c_str(), RemoteSigner::getBunkerUrl().c_str(), view);
+        ap_server.sendHeader("Cache-Control", "no-store");
+        ap_server.send(200, ConfigPortal::HTML_TYPE, page.c_str());
     }
-    
+
+    void handleAPRoot() {
+        sendPortalPage(ap_server.arg("defaults") == "1" ? ConfigPortal::Page::Defaults : ConfigPortal::Page::Edit);
+    }
+
     void handleAPConfig() {
         if (!ap_server.hasArg("private_key") || !ap_server.hasArg("relay_url")) {
-            ap_server.send(400, "text/plain", "Missing required parameters");
+            ap_server.send(400, "text/plain", "Missing configuration fields.");
             return;
         }
-        
-        String privateKey = ap_server.arg("private_key");
-        String relayUrl = ap_server.arg("relay_url");
-        
-        Serial.println("Configuring Remote Signer...");
-        Serial.println("Private Key length: " + String(privateKey.length()));
-        Serial.println("Relay URL: " + relayUrl);
-        
-        // Validate private key format
-        if (privateKey.length() != 64 && !privateKey.startsWith("nsec1")) {
-            ap_server.send(400, "text/plain", "Invalid private key format");
-            return;
+        Nostr::RelayPool pool;
+        for (unsigned i = 0; i < Relay::MAX_RELAYS; ++i) {
+            String url = ap_server.arg(ConfigPortal::FIELDS[i]);
+            url.trim();
+            if (i && url.isEmpty()) continue;
+            if (!Relay::add(pool, url.c_str(), url.length())) {
+                ap_server.send(400, "text/plain", "Use distinct wss:// relay URLs of up to 192 characters each.");
+                return;
+            }
         }
-        
-        // Convert nsec to hex if needed
-        String privateKeyHex = privateKey;
-        if (privateKey.startsWith("nsec1")) {
-            // TODO: Add nsec to hex conversion if needed
-            Serial.println("WARNING: nsec format not yet supported, use hex format");
-            ap_server.send(400, "text/plain", "Please use hex format for private key");
-            return;
+        String key = ap_server.arg("private_key");
+        key.toLowerCase();
+        switch (RemoteSigner::saveConfiguration(pool, key)) {
+        case RemoteSigner::SaveResult::InvalidKey:
+            ap_server.send(400, "text/plain", "Enter a valid 64-character hex private key.");
+            break;
+        case RemoteSigner::SaveResult::StorageError:
+            ap_server.send(500, "text/plain", "Could not save signer configuration.");
+            break;
+        case RemoteSigner::SaveResult::Saved:
+            sendPortalPage(ConfigPortal::Page::Saved);
+            break;
         }
-        
-        // Derive public key using nostr library
-        String publicKeyHex = "";
-        try {
-            int byteSize = 32;
-            byte privateKeyBytes[byteSize];
-            fromHex(privateKeyHex, privateKeyBytes, byteSize);
-            PrivateKey privKey(privateKeyBytes);
-            PublicKey pub = privKey.publicKey();
-            publicKeyHex = pub.toString();
-            // remove leading 2 bytes from public key
-            publicKeyHex = publicKeyHex.substring(2);
-            Serial.println("Derived public key: " + publicKeyHex);
-        } catch (...) {
-            Serial.println("ERROR: Failed to derive public key");
-            ap_server.send(400, "text/plain", "Invalid private key - could not derive public key");
-            return;
-        }
-        
-        // Save configuration to RemoteSigner
-        RemoteSigner::setRelayUrl(relayUrl);
-        RemoteSigner::setPrivateKey(privateKeyHex);
-        
-        // Save to preferences
-        Preferences prefs;
-        prefs.begin("signer", false);
-        prefs.putString("private_key", privateKeyHex);
-        prefs.putString("public_key", publicKeyHex);
-        prefs.putString("relay_url", relayUrl);
-        prefs.end();
-        
-        Serial.println("Remote Signer configuration saved successfully");
-        
-        String html = R"(
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Configuration Saved</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>
-        body { font-family: Arial, sans-serif; margin: 20px; text-align: center; background-color: #f5f5f5; }
-        .container { max-width: 500px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        .success { color: #4CAF50; font-size: 24px; margin: 20px 0; }
-        .info { background-color: #e7f3ff; padding: 15px; border-radius: 4px; margin: 20px 0; }
-        .back-btn { background-color: #2196F3; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block; margin-top: 20px; }
-        .config-item { margin: 10px 0; text-align: left; }
-        .config-label { font-weight: bold; color: #333; }
-        .config-value { font-family: monospace; font-size: 12px; word-break: break-all; color: #666; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="success">✓ Configuration saved successfully!</div>
-        
-        <div class="info">
-            <div class="config-item">
-                <div class="config-label">Public Key:</div>
-                <div class="config-value">)" + publicKeyHex + R"(</div>
-            </div>
-            <div class="config-item">
-                <div class="config-label">Relay:</div>
-                <div class="config-value">)" + relayUrl + R"(</div>
-            </div>
-        </div>
-        
-        <p>Your remote signer is now configured and ready to use.</p>
-        <a href="/" class="back-btn">Back to Configuration</a>
-    </div>
-</body>
-</html>
-        )";
-        
-        ap_server.send(200, "text/html", html);
     }
-    
+
     void handleCurrentConfig() {
-        String response = "{";
-        response += "\"bunker_url\":\"" + RemoteSigner::getBunkerUrl() + "\",";
-        response += "\"relay_url\":\"" + RemoteSigner::getRelayUrl() + "\",";
-        response += "\"public_key\":\"" + RemoteSigner::getPublicKey() + "\",";
-        response += "\"private_key\":\"";
-        response += (RemoteSigner::getPrivateKey().length() > 0 ? "configured" : "");
-        response += "\"";
-        response += "}";
-        
-        ap_server.send(200, "application/json", response);
+        const String bunker = RemoteSigner::getBunkerUrl();
+        const auto& relays = RemoteSigner::getRelays();
+        const String user = RemoteSigner::getUserPublicKey();
+        StaticJsonDocument<JSON_OBJECT_SIZE(5) + JSON_ARRAY_SIZE(Relay::MAX_RELAYS)> doc;
+        doc["bunker_url"] = bunker.c_str();
+        doc["relay_url"] = relays.count() ? relays.url(0) : ""; // Legacy clients.
+        auto list = doc.createNestedArray("relays");
+        for (unsigned i = 0; i < relays.count(); ++i) list.add(relays.url(i));
+        doc["public_key"] = user.c_str();
+        doc["private_key"] = user.isEmpty() ? "" : "configured";
+        String response;
+        serializeJson(doc, response);
+        ap_server.sendHeader("Cache-Control", "no-store");
+        ap_server.send(200, "application/json; charset=utf-8", response);
     }
-    
-    void updateSettingsScreenForAPMode() {
-        UI::loadScreen((UI::screen_state_t)1); // SCREEN_SETTINGS
-    }
-    
+
     void pauseBackgroundOperations(bool pause) {
         if (background_operations_paused && !pause) recovery.resume();
         background_operations_paused = pause;

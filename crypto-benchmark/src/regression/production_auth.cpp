@@ -1,1 +1,1 @@
-#include "../../../lib/nostr/event_auth.cpp"
+#include "../../legacy/nostr/event_auth.cpp"

@@ -2,7 +2,10 @@
 
 An isolated firmware target for the Guition JC3248W535. It compiles the signer's
 pre-optimization crypto sources preserved in `baseline/` directly, without its UI, display,
-WiFi, relay, Preferences, or settings modules. The `regression` target instead compiles the current production crypto directly. Arduino's automatic NVS initialization is
+WiFi, relay, Preferences, or settings modules. The `regression` target builds
+the same PlatformIO Arduino Nostr v2 dependency and NIP-46 helpers as the signer.
+The `legacy` target keeps the previous implementation in `legacy/nostr/` for
+comparison with the archived results. Arduino's automatic NVS initialization is
 linker-wrapped out, including its erase-on-initialization-error recovery path.
 This prevents the benchmark startup from initializing or repairing key/settings storage.
 
@@ -34,13 +37,9 @@ The preparation helper uses an isolated PlatformIO core under
 - uBitcoin commit **877542fdc16319dd92a7d2a679ea9dacce474bd2**;
 - ArduinoJson **6.21.5**, gmp-ino **0.1.0**.
 
-Library paths point to this repository's already-resolved signer dependencies in
-`.pio/libdeps/esp32-s3-n16r8v`. The uBitcoin checkout is the Git dependency used in
-the signer's linker map, not the similarly named registry copy. `prepare.py`
-refuses a different commit. For a clean machine, install the pinned platform and
-resolve the signer dependencies using the pinned Git revision instead of moving
-`master`, then adjust only the dependency location if PlatformIO assigns a different
-cache directory name. Do not silently substitute a newer library for a baseline.
+`prepare.py` runs PlatformIO package installation for the baseline in this
+subproject and checks the pinned uBitcoin revision. Both historical targets
+resolve their own dependencies independently of the production firmware.
 
 `BENCH_PIO_CORE`, `PIO_BIN`, and `PIO_INSTALLED_CORE` override local tool locations.
 `results/build-manifest.json` preserves the original measurement manifest. New builds
@@ -198,9 +197,10 @@ images. Flash tests use a simulated tool and do not touch hardware.
 
 ## Production regression target
 
-The production improvements and validation are described in
-[PERFORMANCE.md](../PERFORMANCE.md). This target uses only public synthetic keys
-(scalars 1 and 2); it does not include the local key fixture or access NVS.
+The v2 regression target uses public synthetic identities for the user, device
+and client. It exercises the production event and envelope helpers with payloads
+up to 12,000 bytes, both encryption formats and valid empty legacy plaintext.
+It runs offline and leaves the NVS partition untouched.
 
 ```sh
 crypto-benchmark/scripts/pio.sh run -d crypto-benchmark -e regression
@@ -209,9 +209,8 @@ crypto-benchmark/scripts/pio.sh run -d crypto-benchmark -e regression
 ~/.platformio/penv/bin/python crypto-benchmark/scripts/regression.py
 ```
 
-The runner records checks and independently verifies all event signatures. Cache
-expiry uses a controlled clock so five-minute expiry and clock wraparound can be
-tested immediately. Measured operation timing still uses the real microsecond clock.
-Restore the benchmark using the app-only flash command above, or the signer using
-the restore instructions. The original measurements in `results/` are historical;
-new production regression results are in `results/production-regression.log`.
+The runner independently verifies the event signatures. Use a separate
+`--output` path to retain previous logs. The original measurements and
+implementation-specific vectors belong to the pre-v2 target. Build it with
+`crypto-benchmark/scripts/pio.sh run -d crypto-benchmark -e legacy` to repeat
+those checks. Restore the signer using the application-only uploader.

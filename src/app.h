@@ -22,6 +22,7 @@ namespace App {
      */
     typedef enum {
         APP_STATE_INITIALIZING,
+        APP_STATE_PIN_SETUP,
         APP_STATE_READY,
         APP_STATE_ERROR,
         APP_STATE_UPDATING

@@ -14,6 +14,7 @@ namespace App
 
     // Activity tracking (for diagnostics only)
     static unsigned long last_activity_time = 0;
+    static void startSigner();
 
     void init()
     {
@@ -32,6 +33,24 @@ namespace App
             Serial.println("Initializing Settings module...");
             Settings::init();
 
+            if (Settings::pinState() != Settings::PinState::Ready) {
+                Serial.println("Waiting for PIN setup");
+                setState(APP_STATE_PIN_SETUP);
+                Settings::showInitialPinSetup();
+                return;
+            }
+            startSigner();
+        }
+        catch (const std::exception &e)
+        {
+            setState(APP_STATE_ERROR);
+        }
+    }
+
+    static void startSigner()
+    {
+        try
+        {
             Serial.println("Initializing WiFi Manager module...");
             WiFiManager::init();
 
@@ -89,6 +108,14 @@ namespace App
 
     void run()
     {
+        // Do not start networking, expose the signer UI or service requests
+        // until the chosen PIN has been saved. Leave the LVGL callback first.
+        if (current_state == APP_STATE_PIN_SETUP && Settings::pinState() == Settings::PinState::Ready)
+            startSigner();
+        if (current_state != APP_STATE_READY) {
+            Display::checkBacklightTimeout();
+            return;
+        }
         static bool first_run = true;
         if (first_run) {
             Serial.println("=== App::run() started ===");
@@ -149,6 +176,8 @@ namespace App
         {
         case APP_STATE_INITIALIZING:
             return "Initializing";
+        case APP_STATE_PIN_SETUP:
+            return "PIN setup";
         case APP_STATE_READY:
             return "Ready";
         case APP_STATE_ERROR:
@@ -270,10 +299,6 @@ namespace App
             Serial.println("  IP: " + WiFiManager::getLocalIP());
         }
         Serial.println("Remote Signer: " + String(RemoteSigner::isConnected() ? "Connected" : "Disconnected"));
-        if (RemoteSigner::isConnected())
-        {
-            Serial.println("  Relay: " + RemoteSigner::getRelayUrl());
-        }
         Serial.println("Current Screen: " + String(UI::getCurrentScreen()));
         Serial.println("Free Heap: " + String(ESP.getFreeHeap()));
         Serial.println("============================");

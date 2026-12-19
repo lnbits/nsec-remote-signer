@@ -9,7 +9,7 @@ namespace {
 SettingsFormView::Form pinForm{};
 lv_obj_t* pinRoot = nullptr;
 lv_obj_t* pinFields[3] = {};
-enum class PinPurpose { Change, Clients, AccessPoint, PairingQR };
+enum class PinPurpose { Setup, Change, Clients, AccessPoint, PairingQR };
 PinPurpose pinPurpose = PinPurpose::Change;
 
 void closePinForm() {
@@ -30,20 +30,27 @@ void cancelPin(lv_event_t*) {
 void submitPin(lv_event_t*) {
     App::resetActivityTimer();
     if (!pinRoot || !pinFields[0]) return;
-    if (!verifyPin(String(lv_textarea_get_text(pinFields[0])))) {
+    const bool setup = pinPurpose == PinPurpose::Setup;
+    if (setup && pinState() != PinState::Setup) return;
+    if (!setup && !verifyPin(String(lv_textarea_get_text(pinFields[0])))) {
         lv_textarea_set_text(pinFields[0], "");
         SettingsFormView::focus(pinForm.keyboard, pinFields[0]);
         UI::showErrorToast("Incorrect PIN");
         return;
     }
-    if (pinPurpose == PinPurpose::Change) {
-        String next(lv_textarea_get_text(pinFields[1]));
-        if (next != String(lv_textarea_get_text(pinFields[2]))) {
-            UI::showErrorToast("New PINs do not match");
+    if (setup || pinPurpose == PinPurpose::Change) {
+        auto* first = pinFields[setup ? 0 : 1];
+        auto* confirm = pinFields[setup ? 1 : 2];
+        String next(lv_textarea_get_text(first));
+        if (!validNewPin(next)) {
+            SettingsFormView::focus(pinForm.keyboard, first);
+            UI::showErrorToast(next.length() < 4 ? "PIN must be at least 4 digits" : "Choose a different PIN");
             return;
         }
-        if (next.length() < 4) {
-            UI::showErrorToast("PIN must be at least 4 digits");
+        if (next != lv_textarea_get_text(confirm)) {
+            lv_textarea_set_text(confirm, "");
+            SettingsFormView::focus(pinForm.keyboard, confirm);
+            UI::showErrorToast("New PINs do not match");
             return;
         }
         if (!setCurrentPin(next)) {
@@ -51,7 +58,7 @@ void submitPin(lv_event_t*) {
             return;
         }
         closePinForm();
-        UI::showSuccessToast("PIN updated");
+        if (!setup) UI::showSuccessToast("PIN updated");
         return;
     }
     PinPurpose destination = pinPurpose;
@@ -77,13 +84,29 @@ void cleanup() { closePinForm(); }
 void resetToDefaults() {
     Preferences storage;
     if (storage.begin("config", false)) { storage.clear(); storage.end(); }
-    setCurrentPin("1234");
-    saveAPPassword("GoodMorning21");
+    if (!regenerateAPPassword() || !resetPin()) {
+        UI::showErrorToast("Could not reset settings");
+        return;
+    }
     saveWakeScreenOnSigning(true);
+    ESP.restart();
 }
 void loadFromPreferences() {
     loadDeviceSettings();
     loadPinSettings();
+}
+void showInitialPinSetup() {
+    closePinForm();
+    if (pinState() == PinState::Unavailable) {
+        auto page = SettingsView::page("PIN unavailable", nullptr);
+        auto* text = SettingsView::label(page.body, "Could not read PIN storage. Restart the device to retry.");
+        lv_obj_set_width(text, lv_pct(100));
+        return;
+    }
+    if (pinState() != PinState::Setup) return;
+    pinPurpose = PinPurpose::Setup;
+    pinForm = SettingsFormView::initialPin(pinFields[0], pinFields[1], submitPin);
+    trackPinForm();
 }
 void showPinManagementScreen() {
     closePinForm();

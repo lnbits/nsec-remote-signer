@@ -1,1 +1,1 @@
-#include "../../../lib/nostr/signing_backend.cpp"
+#include "../../legacy/nostr/signing_backend.cpp"

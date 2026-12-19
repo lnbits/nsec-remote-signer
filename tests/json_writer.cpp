@@ -1,26 +1,37 @@
-#include "json_writer.h"
+#include "signer_protocol.h"
 #include <cassert>
-#include <string>
 #include <iostream>
+#include <string>
+
 int main() {
-    const std::string content = "quote\" slash\\ tab\t newline\n return\r backspace\b formfeed\f";
-    StaticJsonDocument<512> doc;
-    nostr::canonicalEvent(doc, "pubkey", 1700000000, 1, "[]", JsonString(content.data(), content.size()));
-    std::string wire; serializeJson(doc, wire);
-    assert(wire == "[0,\"pubkey\",1700000000,1,[],\"quote\\\" slash\\\\ tab\\t newline\\n return\\r backspace\\b formfeed\\f\"]");
-    assert(!doc.overflowed());
-    DynamicJsonDocument decoded(2048);
-    assert(!deserializeJson(decoded, wire));
-    assert(decoded[5].as<std::string>() == content);
-    const std::string nul("x\0y",3);
-    nostr::responseFields(doc, JsonString("a\"b"), JsonString(nul.data(), nul.size()));
-    wire.clear(); serializeJson(doc, wire);
-    assert(!deserializeJson(decoded, wire));
-    assert(decoded["result"].as<std::string>() == nul);
-    assert(decoded["id"].as<std::string>() == "a\"b");
-    const std::string large(100000, 'x');
-    nostr::canonicalEvent(doc, "key", 1, 1, "[]", JsonString(large.data(),large.size()));
-    assert(!doc.overflowed() && doc.memoryUsage() < 512);
-    wire.clear(); serializeJson(doc,wire); assert(wire.size() > 100000);
-    std::cout << "PASS: canonical escaping, embedded NULs, response escaping and linked large content\n";
+    DynamicJsonDocument doc(65536);
+    SignerProtocol::EventFields view;
+    auto valid = [&](const std::string& tags, const std::string& content = "text") {
+        const std::string fields = R"({"kind":65535,"created_at":1700000001,"content":")" +
+                                   content + R"(","tags":)" + tags + "}";
+        assert(!deserializeJson(doc, fields));
+        return view.read(doc.as<JsonObjectConst>());
+    };
+    assert(valid("[]", "") && view.tags[0] == nullptr);
+    assert(valid(R"([["p","key","relay"],["emoji","🚀"],["single"],[""]])"));
+    assert(!strcmp(view.tags[0][2], "relay") && !view.tags[0][3]);
+    assert(!strcmp(view.tags[1][1], "🚀") && !view.tags[2][1] && !view.tags[4]);
+    assert(!valid(R"([["a\u0000b"]])"));
+    assert(!valid("[]", R"(a\u0000b)"));
+    assert(!valid(R"([["a",42]])") && !valid("[[]]") && !valid("[1]") && !valid("null"));
+    std::string tags = "[";
+    for (int i = 0; i < 64; ++i) {
+        if (i) tags += ",";
+        tags += R"(["a","b","c"])";
+    }
+    assert(valid(tags + "]") && !view.tags[64] && !view.tags[63][3]);
+    assert(!valid(tags + R"(,["z"]])"));
+    tags = R"([["a")";
+    for (int i = 1; i < 255; ++i) tags += R"(,"a")";
+    assert(valid(tags + "]]") && !view.tags[0][255]);
+    assert(!valid(tags + R"(,"a"]])"));
+    assert(valid("[]"));
+    doc["kind"] = 65536;
+    assert(!view.read(doc.as<JsonObjectConst>()));
+    std::cout << "PASS: v2 tag arrays, exact string lengths, embedded NUL rejection and field limits\n";
 }

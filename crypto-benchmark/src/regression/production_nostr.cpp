@@ -1,1 +1,1 @@
-#include "../../../lib/nostr/nostr.cpp"
+#include "../../legacy/nostr/nostr.cpp"

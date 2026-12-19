@@ -25,7 +25,7 @@ inline SettingsView::Page page(const char* relay, const char* publicKey, const c
                               const char* heap, const char* mac, const char* wifi, const char* ip,
                               lv_event_cb_t back) {
     auto result = SettingsView::page("Device Information", back);
-    block(result.body, "Nostr relay", relay);
+    block(result.body, "Nostr relays", relay);
     block(result.body, "User public key", publicKey, true);
     SettingsView::row(result.body, "Software version", nullptr, version, nullptr);
     SettingsView::row(result.body, "Hardware", nullptr, "ESP32-S3 / JC3248W535", nullptr);
